@@ -15,9 +15,9 @@ html[data-theme="light"] {
   --gaze-tag-bg: rgba(255, 248, 120, 0.55);
   --gaze-tag-ring: 127, 247, 255;
   --gaze-tag-inset: 32, 33, 34;
-  --spider-leg: 214, 58, 76;
+  --spider-leg: 0, 150, 172;
   --spider-mark: 235, 88, 102;
-  --spider-joint-fill: 88, 255, 168;
+  --spider-joint-fill: 222, 48, 92;
   --spider-joint-stroke: 16, 24, 28;
   --spider-body-fill: 12, 12, 16;
   --spider-body-stroke: 255, 255, 255;
@@ -49,9 +49,9 @@ html[data-theme="dark"] {
   --gaze-tag-bg: rgba(255, 248, 120, 0.35);
   --gaze-tag-ring: 127, 247, 255;
   --gaze-tag-inset: 18, 20, 24;
-  --spider-leg: 255, 92, 112;
+  --spider-leg: 96, 222, 236;
   --spider-mark: 255, 72, 128;
-  --spider-joint-fill: 72, 255, 156;
+  --spider-joint-fill: 255, 70, 118;
   --spider-joint-stroke: 8, 12, 14;
   --spider-body-fill: 8, 10, 14;
   --spider-body-stroke: 244, 248, 255;

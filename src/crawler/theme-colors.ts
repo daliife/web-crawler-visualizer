@@ -6,6 +6,7 @@ function rgbVar(name: string): string {
 
 export function applySpiderTheme(scene: Scene): void {
   const leg = rgbVar("--spider-leg")
+  const joint = rgbVar("--spider-joint-fill")
   const mark = rgbVar("--spider-mark")
   const bodyFill = rgbVar("--spider-body-fill")
   const bodyStroke = rgbVar("--spider-body-stroke")
@@ -16,9 +17,9 @@ export function applySpiderTheme(scene: Scene): void {
   for (const slot of scene.slots) {
     slot.path.setAttribute("stroke", `rgb(${leg})`)
     slot.rect.style.background = `rgba(${mark}, 0.82)`
-    for (const joint of [slot.shoulder, slot.mid, slot.knee, slot.foot]) {
-      joint.setAttribute("fill", `rgb(${leg})`)
-      joint.setAttribute("stroke", "none")
+    for (const node of [slot.shoulder, slot.mid, slot.knee, slot.foot]) {
+      node.setAttribute("fill", `rgb(${joint})`)
+      node.setAttribute("stroke", "none")
     }
   }
 

@@ -7,9 +7,10 @@ export const GAZE_EASE_TAU_MS = 280
 export const BODY_HALF_W = 8
 export const BODY_HALF_H = 20
 export const MIN_LEG = 40
-export const LEG_L1 = 38
-export const LEG_L2 = 36
-export const LEG_L3 = 36
+/** Femur, tibia, metatarsus, as seen from above. */
+export const LEG_L1 = 54
+export const LEG_L2 = 40
+export const LEG_L3 = 30
 /** How far the analysis ray can reach. The body only leans a short way toward it. */
 export const SCAN_RADIUS = 360
 /** Feet only plant inside a real step of the body. */

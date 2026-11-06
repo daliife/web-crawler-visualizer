@@ -3,7 +3,7 @@ import { BODY_HALF_H, BODY_HALF_W, EYE_LOCAL_Y, LEG_L1, LEG_L2, LEG_L3 } from ".
 export type Point = { x: number; y: number }
 
 /** Four mounts on the left edge, four on the right (top → bottom on each side). */
-const LEG_ROW_Y = [-13, -4, 5, 14] as const
+const LEG_ROW_Y = [-16, -6, 5, 16] as const
 
 const SHOULDER_LOCAL: { x: number; y: number }[] = [
   ...LEG_ROW_Y.map((y) => ({ x: -BODY_HALF_W, y })),
@@ -14,14 +14,25 @@ export function isLeftLegSlot(slotIndex: number): boolean {
   return slotIndex < 4
 }
 
-export function shoulderAttach(cx: number, cy: number, slotIndex: number): Point {
-  const local = SHOULDER_LOCAL[slotIndex % SHOULDER_LOCAL.length] ?? { x: 0, y: 0 }
-  return { x: cx + local.x, y: cy + local.y }
+/** Heading of a spider facing down the page. Local +Y is the face. */
+export const FACE_DOWN = Math.PI / 2
+
+/** Body-local point to screen, with the face turned toward `heading`. */
+export function toWorld(cx: number, cy: number, heading: number, lx: number, ly: number): Point {
+  const r = heading - FACE_DOWN
+  const c = Math.cos(r)
+  const s = Math.sin(r)
+  return { x: cx + lx * c - ly * s, y: cy + lx * s + ly * c }
 }
 
-/** Eyes sit on the lower end of the body — the spider faces down the page. */
-export function eyePoint(cx: number, cy: number): Point {
-  return { x: cx, y: cy + EYE_LOCAL_Y }
+export function shoulderAttach(cx: number, cy: number, slotIndex: number, heading = FACE_DOWN): Point {
+  const local = SHOULDER_LOCAL[slotIndex % SHOULDER_LOCAL.length] ?? { x: 0, y: 0 }
+  return toWorld(cx, cy, heading, local.x, local.y)
+}
+
+/** Eyes sit on the front end of the body. */
+export function eyePoint(cx: number, cy: number, heading = FACE_DOWN): Point {
+  return toWorld(cx, cy, heading, 0, EYE_LOCAL_Y)
 }
 
 /** Gaze line exits the body toward a target. */
@@ -29,8 +40,16 @@ export function bodyAttach(cx: number, cy: number, tx: number, ty: number): Poin
   return rectEdge(cx, cy, tx, ty, BODY_HALF_W, BODY_HALF_H)
 }
 
+/** Top-view bone lengths. The tibia and metatarsus share one span, split at the ankle. */
+const FEMUR = LEG_L1
+const SHIN = LEG_L2 + LEG_L3
+/** Ankle spot along the knee→foot span, and how far it curls out so the leg reads as an arch. */
+const ANKLE_AT = 0.6
+const ANKLE_CURL = 0.12
+
+/** Furthest a foot can sit from its shoulder, measured on the page. */
 export function legReach(): number {
-  return LEG_L1 + LEG_L2 + LEG_L3
+  return FEMUR + SHIN - 2
 }
 
 export function clampFootGoal(sx: number, sy: number, gx: number, gy: number): Point {
@@ -42,81 +61,75 @@ export function clampFootGoal(sx: number, sy: number, gx: number, gy: number): P
   return { x: sx + (dx / dist) * max, y: sy + (dy / dist) * max }
 }
 
-export type ThreeLinkLimb = {
+/**
+ * Top-view bow per row, tail → head. Rear legs bow toward the tail, front legs toward the
+ * head. Below 1 the knee stays short of crossing the body's midline or the next lane.
+ */
+const ROW_BOW = [-0.7, -0.6, 0.6, 0.7] as const
+
+/** Signed bow for `solveLeg`: positive kinks the leg toward the head. */
+export function legBow(attach: Point, footX: number, footY: number, heading: number, slotIndex: number): number {
+  const nx = -(footY - attach.y)
+  const ny = footX - attach.x
+  const facing = nx * Math.cos(heading) + ny * Math.sin(heading) >= 0 ? 1 : -1
+  return facing * (ROW_BOW[slotIndex % 4] ?? 0)
+}
+
+export type Limb = {
   start: Point
-  j1: Point
-  j2: Point
+  knee: Point
+  ankle: Point
   foot: Point
 }
 
-export function solveThreeLink(
+/**
+ * Femur, tibia, metatarsus, seen from above. Bones keep their length, so a foot planted
+ * short of full reach folds the knee out toward `bulgeSign`; |bulgeSign| below 1 tucks it in.
+ * The ankle curls out past the knee→foot line, so the leg reads as an arch.
+ */
+export function solveLeg(
   sx: number,
   sy: number,
   fx: number,
   fy: number,
-  cx: number,
-  cy: number,
-): ThreeLinkLimb {
-  const total = LEG_L1 + LEG_L2 + LEG_L3
-  const start = { x: sx, y: sy }
-  let foot = { x: fx, y: fy }
-  let span = Math.hypot(foot.x - sx, foot.y - sy)
-  if (span > total - 0.5) {
-    const t = (total - 0.5) / (span || 1)
-    foot = { x: sx + (foot.x - sx) * t, y: sy + (foot.y - sy) * t }
-    span = total - 0.5
+  fallbackX: number,
+  fallbackY: number,
+  bulgeSign: number,
+): Limb {
+  const reach = legReach()
+  let ux = fx - sx
+  let uy = fy - sy
+  let d = Math.hypot(ux, uy)
+  if (d < 1) {
+    ux = fallbackX
+    uy = fallbackY
+    d = 0
   }
-  const minSpan = total * 0.82
-  if (span < minSpan) {
-    let dx = foot.x - sx
-    let dy = foot.y - sy
-    const outward = dx * (sx - cx) + dy * (sy - cy)
-    if (outward <= 0) {
-      dx = sx - cx
-      dy = sy - cy
-    }
-    const dist = Math.hypot(dx, dy) || 1
-    foot = { x: sx + (dx / dist) * minSpan, y: sy + (dy / dist) * minSpan }
-    span = minSpan
+  const len = Math.hypot(ux, uy) || 1
+  ux /= len
+  uy /= len
+  d = Math.max(reach * 0.55, Math.min(reach - 0.5, d))
+
+  const side = bulgeSign >= 0 ? 1 : -1
+  const along = (FEMUR * FEMUR - SHIN * SHIN + d * d) / (2 * d)
+  const rise = Math.sqrt(Math.max(0, FEMUR * FEMUR - along * along)) * Math.abs(bulgeSign)
+  const knee = {
+    x: sx + ux * along - uy * rise * side,
+    y: sy + uy * along + ux * rise * side,
   }
-
-  const aim = Math.atan2(foot.y - sy, foot.x - sx)
-  const slack = Math.max(0, 1 - span / (total * 0.92))
-  const sign = outwardSign(sx, sy, foot.x, foot.y, cx, cy)
-  const bow = sign * Math.min(0.4, 0.32 + slack * 0.15)
-
-  const j1 = {
-    x: sx + Math.cos(aim + bow) * LEG_L1,
-    y: sy + Math.sin(aim + bow) * LEG_L1,
+  const foot = { x: sx + ux * d, y: sy + uy * d }
+  let kx = foot.x - knee.x
+  let ky = foot.y - knee.y
+  const shin = Math.hypot(kx, ky) || 1
+  kx /= shin
+  ky /= shin
+  const awayFromShoulder = (knee.x - sx) * -ky + (knee.y - sy) * kx > 0 ? -1 : 1
+  const curl = shin * ANKLE_CURL * awayFromShoulder
+  const ankle = {
+    x: knee.x + kx * shin * ANKLE_AT - ky * curl,
+    y: knee.y + ky * shin * ANKLE_AT + kx * curl,
   }
-  const j2 = jointOnBend(j1, LEG_L2, foot, LEG_L3, sign) ?? {
-    x: j1.x + Math.cos(aim + bow * 0.45) * LEG_L2,
-    y: j1.y + Math.sin(aim + bow * 0.45) * LEG_L2,
-  }
-
-  return { start, j1, j2, foot }
-}
-
-/** Knee sits on the side of the leg that faces away from the body. */
-function outwardSign(sx: number, sy: number, fx: number, fy: number, cx: number, cy: number): number {
-  const px = -(fy - sy)
-  const py = fx - sx
-  const mx = (sx + fx) / 2 - cx
-  const my = (sy + fy) / 2 - cy
-  return px * mx + py * my >= 0 ? 1 : -1
-}
-
-/** Second joint: intersection of the two segment circles, on the bend side. */
-function jointOnBend(from: Point, fromLen: number, to: Point, toLen: number, sign: number): Point | null {
-  const dx = to.x - from.x
-  const dy = to.y - from.y
-  const d = Math.hypot(dx, dy)
-  if (d < 0.001 || d > fromLen + toLen || d < Math.abs(fromLen - toLen)) return null
-  const along = (fromLen * fromLen - toLen * toLen + d * d) / (2 * d)
-  const px = from.x + (dx / d) * along
-  const py = from.y + (dy / d) * along
-  const rise = Math.sqrt(Math.max(0, fromLen * fromLen - along * along))
-  return { x: px + (-dy / d) * rise * sign, y: py + (dx / d) * rise * sign }
+  return { start: { x: sx, y: sy }, knee, ankle, foot }
 }
 
 function rectEdge(

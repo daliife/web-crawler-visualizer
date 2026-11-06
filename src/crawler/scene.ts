@@ -1,7 +1,7 @@
 import { BODY_HALF_H, BODY_HALF_W, EYE_LOCAL_Y, MAX_TARGETS } from "./config"
 import { clearGlitchVars, syncHeldGlitch } from "./glitch"
-import { eyePoint, shoulderAttach, solveThreeLink } from "./limb"
-import { idleFoot } from "./rig"
+import { FACE_DOWN, eyePoint, legBow, shoulderAttach, solveLeg } from "./limb"
+import { restFoot } from "./rig"
 import { applySpiderTheme } from "./theme-colors"
 import type { Slot } from "./types"
 
@@ -60,7 +60,7 @@ export function createScene(cx: number, cy: number): Scene {
     path.setAttribute("fill", "none")
     path.setAttribute("stroke-width", "2")
     path.setAttribute("stroke-linecap", "square")
-    path.setAttribute("stroke-linejoin", "miter")
+    path.setAttribute("stroke-linejoin", "round")
     path.setAttribute("visibility", "hidden")
 
     const rect = document.createElement("div")
@@ -76,14 +76,14 @@ export function createScene(cx: number, cy: number): Scene {
     boxes.append(rect)
     jointGroup.append(shoulder, mid, knee, foot)
 
-    const planted = idleFoot(cx, cy, i)
+    const planted = restFoot(cx, cy, FACE_DOWN, i)
     slots.push({
       key: null,
       bend: i < 4 ? 1 : -1,
-      tipX: planted.tipX,
-      tipY: planted.tipY,
-      anchorX: planted.tipX,
-      anchorY: planted.tipY,
+      tipX: planted.x,
+      tipY: planted.y,
+      anchorX: planted.x,
+      anchorY: planted.y,
       easing: false,
       box: null,
       path,
@@ -93,8 +93,8 @@ export function createScene(cx: number, cy: number): Scene {
       knee,
       foot,
       stepT: 1,
-      fromX: planted.tipX,
-      fromY: planted.tipY,
+      fromX: planted.x,
+      fromY: planted.y,
       swinging: false,
     })
   }
@@ -105,25 +105,26 @@ export function createScene(cx: number, cy: number): Scene {
   return scene
 }
 
-export function drawLegs(slots: Slot[], cx: number, cy: number): void {
+export function drawLegs(slots: Slot[], cx: number, cy: number, heading: number): void {
   slots.forEach((slot, index) => {
-    const attach = shoulderAttach(cx, cy, index)
+    const attach = shoulderAttach(cx, cy, index, heading)
     const footX = slot.tipX
     const footY = slot.tipY
-    const limb = solveThreeLink(attach.x, attach.y, footX, footY, cx, cy)
+    const out = { x: attach.x - cx, y: attach.y - cy }
+    const limb = solveLeg(attach.x, attach.y, footX, footY, out.x, out.y, legBow(attach, footX, footY, heading, index))
     slot.path.setAttribute(
       "d",
       [
         `M ${px(limb.start.x)} ${px(limb.start.y)}`,
-        `L ${px(limb.j1.x)} ${px(limb.j1.y)}`,
-        `L ${px(limb.j2.x)} ${px(limb.j2.y)}`,
+        `L ${px(limb.knee.x)} ${px(limb.knee.y)}`,
+        `L ${px(limb.ankle.x)} ${px(limb.ankle.y)}`,
         `L ${px(limb.foot.x)} ${px(limb.foot.y)}`,
       ].join(" "),
     )
     slot.path.setAttribute("visibility", "visible")
     slot.shoulder.setAttribute("visibility", "hidden")
-    placeJoint(slot.mid, limb.j1.x, limb.j1.y, 2.25)
-    placeJoint(slot.knee, limb.j2.x, limb.j2.y, 2.25)
+    placeJoint(slot.mid, limb.knee.x, limb.knee.y, 2.25)
+    placeJoint(slot.knee, limb.ankle.x, limb.ankle.y, 2)
     placeJoint(slot.foot, limb.foot.x, limb.foot.y, 2.75)
     for (const joint of [slot.mid, slot.knee, slot.foot]) {
       joint.setAttribute("visibility", "visible")
@@ -148,11 +149,12 @@ export function drawAim(
   scene: Scene,
   cx: number,
   cy: number,
+  heading: number,
   x: number,
   y: number,
   gazeKey: string | null,
 ): void {
-  const eye = eyePoint(cx, cy)
+  const eye = eyePoint(cx, cy, heading)
   const dx = x - eye.x
   const dy = y - eye.y
   const len = Math.hypot(dx, dy) || 1
@@ -210,6 +212,10 @@ function markGazing(gazeKey: string | null): void {
   el?.classList.add("is-gazing")
 }
 
+/**
+ * Front legs kink toward the head, rear legs toward the tail, like a spider seen from above.
+ * Neighboring rows kink apart, so knees do not meet.
+ */
 function jointCircle(r: number): SVGCircleElement {
   const node = document.createElementNS("http://www.w3.org/2000/svg", "circle")
   node.setAttribute("r", String(r))

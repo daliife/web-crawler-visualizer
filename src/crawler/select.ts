@@ -34,8 +34,9 @@ export function pickAim(
   gazed: Set<string>,
   scrollDir: number,
   fromKey: string | null,
+  canSee: (target: Target) => boolean,
 ): Target | null {
-  const fresh = pool.filter((target) => !gazed.has(target.key))
+  const fresh = pool.filter((target) => !gazed.has(target.key) && canSee(target))
   if (fresh.length === 0) return null
   const from = fromKey === null ? NaN : Number(fromKey)
   const ordered = [...fresh].sort((a, b) => Number(a.key) - Number(b.key))
