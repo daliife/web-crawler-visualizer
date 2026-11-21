@@ -47,6 +47,16 @@ Build for production:
 npm run build
 ```
 
+## GitHub Pages
+
+Merging into `main` triggers [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which builds with Vite and publishes the `dist` folder to GitHub Pages.
+
+Live site (after the first successful deploy):
+
+**https://daliife.github.io/web-crawler-visualizer/**
+
+One-time repo setup: **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+
 ## Accessibility
 
 With **`prefers-reduced-motion: reduce`**, legs and the aim tip snap to targets instead of easing.
