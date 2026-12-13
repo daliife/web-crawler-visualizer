@@ -1,66 +1,76 @@
 # Web crawler visualizer
 
-A small interactive demo that explains **how a crawler sees a web page**—not as a finished layout, but as hundreds of inline fragments: links, citation markers, identifiers, and short text runs. As you scroll a sample article, a spider overlay scans what is visible, marks what it has “read,” and shows where it will look next.
+An interactive demo of **how a web crawler sees a page**.
 
-The look and motion are inspired by a reference recording bundled in this repo (see below). The goal is a clear visual metaphor for indexing: gaze → mark → connect with a leg → move on as the viewport changes.
+A crawler does not see a finished layout. It sees fragments: links, citations, identifiers, and short text runs. This page is a Wikipedia-style article with those fragments marked up. As you scroll, a spider overlay **looks**, **marks**, and **holds on** to what is still on screen.
 
-## What this is (and is not)
+Try it:
 
-**In scope for v1**
+- **Live:** [https://daliife.github.io/web-crawler-visualizer/](https://daliife.github.io/web-crawler-visualizer/)
+- **Local:** `npm install` then `npm run dev`, then open `http://127.0.0.1:5173/`
 
-- A self-contained **example article** styled like a light-mode Wikipedia page (original text, no Wikipedia branding).
-- A **fixed overlay**: colored highlights, eight jointed legs, and a white aim line driven by real DOM geometry (`getClientRects`).
-- **Scroll-driven** retargeting: elements leave the pool when they scroll away; new ones become candidates.
+Scroll down, then scroll up. Use **Dark mode** / **Light mode** in the corner.
 
-**Out of scope for v1**
+This is **not** a real crawler. Nothing is fetched. The article is static HTML; the overlay measures DOM boxes (`getClientRects`) and draws SVG on top.
 
-- Loading arbitrary URLs, iframes, proxies, or an embeddable script for third-party sites.
-- Actually fetching or parsing the network—this demo only *shows* the idea on one page.
+## What you are looking at
 
-## Visual reference
+| On screen | Meaning |
+| --- | --- |
+| **Body** | The “reader” sitting in the viewport. It leans toward what it is scanning; it does not chase the mouse. |
+| **Long gaze ray** | “I am analyzing this fragment.” The ray prefers a tag a fair distance away, not always the next word. |
+| **Highlighter bars** | Fragments already “read.” They stay marked while they remain visible. |
+| **Eight legs** | Connections from the body to nearby marked fragments. The gaze line is not a ninth leg. |
 
-The design target is the clip committed at:
+Scrolling **down** looks further through unread fragments. Scrolling **up** looks back at fragments the long ray skipped. Already-read tags are not unmarked: that is the index.
 
-**[`docs/reference/web-crawler-reference.mp4`](docs/reference/web-crawler-reference.mp4)** (~17 s, 460×460)
+## What this is not
 
-When you change the spider or highlights, open that file and compare:
+- Not a URL loader, proxy, or embeddable script for other sites.
+- Not a parser of live HTML from the network.
+- Not Wikipedia content or branding. The article is original prose written for the demo.
 
-- **Eight** straight, segmented legs with square joints—not a fan of extra limbs or curved paths.
-- A **white aim line** (plus dark halo on light backgrounds) toward the next item before a foot lands there.
-- **Solid, saturated** bars on analyzed inline tags (like a highlighter on links and cites).
-- A **square body** that **moves** around the screen with the cluster being scanned, instead of staying fixed in the middle.
-
-For iteration notes, behavior checklist, and file map, see **[`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md)**.
+v1 is **one hosted example page**.
 
 ## Run locally
+
+Needs Node.js 18+ (22 is what CI uses).
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the URL Vite prints (for example `http://127.0.0.1:5173/`) and scroll the article. Scan targets are elements with `data-scan` in the markup; the crawler assigns `data-scan-key` at startup.
-
-Build for production:
+Open the URL Vite prints. Scan targets are elements with `data-scan` in the markup; the overlay assigns `data-scan-key` at startup.
 
 ```bash
-npm run build
+npm run build      # typecheck + production bundle in dist/
+npm run preview    # serve that bundle locally
 ```
 
-## GitHub Pages
+## Deploy
 
-Merging into `main` triggers [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which builds with Vite and publishes the `dist` folder to GitHub Pages.
+Pushes to `main` run [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): install, build with `base=/web-crawler-visualizer/`, publish `dist` to **GitHub Pages**.
 
-Live site (after the first successful deploy):
+One-time on the GitHub repo: **Settings → Pages → Build and deployment → Source → GitHub Actions**.
 
-**https://daliife.github.io/web-crawler-visualizer/**
+## Project layout
 
-One-time repo setup: **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+| Path | Role |
+| --- | --- |
+| `src/article/` | Sample article (sections, references, markup helpers) |
+| `src/crawler/` | Overlay: measure, aim, legs, gait, glitch highlights |
+| `src/crawler/config.ts` | Timing, reach, leg lengths |
+| `src/theme.ts` | Light / dark toggle |
+| `docs/PROJECT_CONTEXT.md` | Visual brief and file map for changing the spider |
+| `docs/reference/web-crawler-reference.mp4` | Motion reference (~17 s) |
+
+The overlay is plain TypeScript, DOM, and SVG (Vite 6). There is no React.
 
 ## Accessibility
 
-With **`prefers-reduced-motion: reduce`**, legs and the aim tip snap to targets instead of easing.
+If the OS asks for reduced motion (`prefers-reduced-motion: reduce`), legs and the gaze tip **snap** instead of easing.
 
-## Stack
+## Changing the spider
 
-Vite 6, TypeScript, plain DOM + SVG—no React. The overlay updates every animation frame from measured rects, which keeps the implementation straightforward for this use case.
+Open the reference clip and `docs/PROJECT_CONTEXT.md` while you edit. Checklist there: eight legs, long gaze separate from limbs, strong highlighter bars, `npm run build` still passes.
