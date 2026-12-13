@@ -123,9 +123,9 @@ export function startCrawler(): void {
   requestFrame()
 }
 
-/** How far toward the gaze target the body wanders, and how far it may stray from center. */
-const BODY_PULL = 0.5
-const BODY_LEASH = 0.22
+/** The body only leans. The ray covers the distance, so it stays long. */
+const BODY_PULL = 0.16
+const BODY_LEASH = 0.14
 /** px per ms. Keeps the walk readable when the gaze jumps. */
 const BODY_MAX_SPEED = 0.32
 const VELOCITY_TAU_MS = 110
@@ -136,9 +136,6 @@ const TURN_MAX = 0.0035
 const TURN_MIN_SPEED = 0.05
 /** Furthest the face may tilt away from straight down, in radians. */
 const MAX_TILT = 1
-/** Fraction of the leash the body may sit above center. It reads downward. */
-const UP_ALLOWANCE = 0.25
-
 /** The body drifts toward what it is reading, on a leash around the viewport center. */
 function bodyDestination(target: { x: number; y: number }): { x: number; y: number } {
   const homeX = window.innerWidth / 2
@@ -151,7 +148,6 @@ function bodyDestination(target: { x: number; y: number }): { x: number; y: numb
     dx *= leash / len
     dy *= leash / len
   }
-  dy = Math.max(dy, -leash * UP_ALLOWANCE)
   return { x: homeX + dx, y: homeY + dy }
 }
 

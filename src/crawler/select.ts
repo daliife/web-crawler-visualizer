@@ -1,4 +1,4 @@
-import { LEG_REACH, MAX_TARGETS } from "./config"
+import { LEG_REACH, MAX_TARGETS, MIN_GAZE } from "./config"
 import type { Slot, Target } from "./types"
 
 export function choose(pool: Target[], slots: Slot[], cx: number, cy: number): Target[] {
@@ -26,32 +26,52 @@ export function choose(pool: Target[], slots: Slot[], cx: number, cy: number): T
 }
 
 /**
- * Next tag in reading order. Scrolling down continues forward through the document.
- * Scrolling up steps back. Distance is not used, so the ray does not hop around.
+ * An unread tag in the scroll direction, far enough that the ray crosses the page.
+ * Scrolling down looks further down the document. Scrolling up looks back at fragments
+ * the long ray skipped. Already-read tags are never chosen again.
  */
 export function pickAim(
   pool: Target[],
   gazed: Set<string>,
   scrollDir: number,
   fromKey: string | null,
-  canSee: (target: Target) => boolean,
+  cx: number,
+  cy: number,
 ): Target | null {
-  const fresh = pool.filter((target) => !gazed.has(target.key) && canSee(target))
+  const fresh = pool.filter((target) => !gazed.has(target.key))
   if (fresh.length === 0) return null
+  const dir = scrollDir < 0 ? -1 : 1
   const from = fromKey === null ? NaN : Number(fromKey)
-  const ordered = [...fresh].sort((a, b) => Number(a.key) - Number(b.key))
-  if (Number.isNaN(from)) return ordered[0] ?? null
-  if (scrollDir < 0) {
-    for (let i = ordered.length - 1; i >= 0; i -= 1) {
-      const target = ordered[i]
-      if (target && Number(target.key) < from) return target
+
+  let ahead = fresh.filter((target) => inScrollDirection(target, dir, from, cy))
+  if (ahead.length === 0) {
+    ahead = fresh.filter((target) => dir * (target.anchorY - cy) > 12)
+  }
+  if (ahead.length === 0) return null
+
+  const desired = Math.min(window.innerWidth, window.innerHeight) * 0.58
+  const far = ahead.filter((target) => Math.hypot(target.anchorX - cx, target.anchorY - cy) >= MIN_GAZE)
+  const choices = far.length > 0 ? far : ahead
+
+  let best = choices[0]
+  let bestScore = Infinity
+  for (const target of choices) {
+    if (!best) break
+    const dist = Math.hypot(target.anchorX - cx, target.anchorY - cy)
+    const order = Number.isNaN(from) ? 0 : Math.abs(Number(target.key) - from)
+    const neighbor = order > 0 && order <= 2 ? 90 : 0
+    const score = Math.abs(dist - desired) + neighbor
+    if (score < bestScore) {
+      bestScore = score
+      best = target
     }
-    return null
   }
-  for (const target of ordered) {
-    if (Number(target.key) > from) return target
-  }
-  return null
+  return best ?? null
+}
+
+function inScrollDirection(target: Target, dir: number, from: number, cy: number): boolean {
+  if (Number.isNaN(from)) return dir * (target.anchorY - cy) >= -24
+  return dir * (Number(target.key) - from) > 0
 }
 
 /** Where the body walks when nothing is in scan range yet (no gaze UI). */

@@ -44,7 +44,7 @@ This is **not** a real crawler. Nothing is fetched over the network in v1. The a
 - **Yellow/cyan gaze line** (`--gaze-line` / `--gaze-core`) with a halo under-stroke, plus a **circle** at the tip—visually separate from red legs.
 - The target under the gaze gets **`is-gazing`** (yellow wash + cyan ring) before a foot lands.
 - The tip **dwells** on the target briefly, then that key enters the gazed set and may receive a leg and `is-held` highlight.
-- **Scan radius:** gaze, legs, and tag highlights only turn on when the anchor is within `SCAN_RADIUS` of the body (~leg reach). Farther tags are ignored until the spider walks or scroll brings them close—no long-range laser across the page.
+- **Scan radius:** the gaze ray may cross most of the viewport (`SCAN_RADIUS`). It aims at an unread tag in the scroll direction, preferring a long shot over the fragment sitting next to the body (`MIN_GAZE`). Scrolling up looks back at skipped fragments; tags already gazed stay marked. The body stays on a short leash either way.
 
 ### Highlights (analyzed tags)
 

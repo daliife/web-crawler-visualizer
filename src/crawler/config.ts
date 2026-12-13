@@ -11,8 +11,10 @@ export const MIN_LEG = 40
 export const LEG_L1 = 54
 export const LEG_L2 = 40
 export const LEG_L3 = 30
-/** How far the analysis ray can reach. The body only leans a short way toward it. */
-export const SCAN_RADIUS = 360
+/** How far the analysis ray can reach across the viewport. The body stays on a short leash. */
+export const SCAN_RADIUS = 1600
+/** Prefer a gaze that crosses the page instead of the tag sitting next to the body. */
+export const MIN_GAZE = 150
 /** Feet only plant inside a real step of the body. */
 export const LEG_REACH = LEG_L1 + LEG_L2 + LEG_L3 - 12
 export const AIM_DWELL_MS = 680
