@@ -8,13 +8,13 @@ const LANE_SLACK = 0.17
 /** Most a step may land to either side of the leg's rest angle, in radians. */
 const LANDING_TURN = 0.1
 /** Steps get quicker as the body speeds up, so feet keep pace with a fast scroll. */
-const STEP_MS_SLOW = 140
-const STEP_MS_FAST = 70
+const STEP_MS_SLOW = 200
+const STEP_MS_FAST = 110
 const STRIDE = REACH * 0.5
 /** How far a planted foot may drift from its rest spot while walking. */
 const STEP_TRIGGER = REACH * 0.22
 /** Once the body stops, feet tidy up to their rest spots and then stay still. */
-const SETTLE_TRIGGER = 18
+const SETTLE_TRIGGER = 26
 /** Steps land ahead of the rest spot, so the foot is not left behind straight away. */
 const MAX_LEAD = REACH * 0.32
 const MAX_SWING = 4
@@ -25,8 +25,8 @@ const COMFORT_MIN = 0.68
 const COMFORT_MAX = 0.9
 const LIFT = 7
 /** Each step lands a little off the ideal spot, so the stance never looks symmetric. */
-const WOBBLE_TURN = 0.04
-const WOBBLE_SPAN = 0.08
+const WOBBLE_TURN = 0.02
+const WOBBLE_SPAN = 0.04
 
 const wobble = Array.from({ length: 8 }, () => ({ turn: 0, scale: 1 }))
 

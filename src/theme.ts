@@ -1,3 +1,7 @@
+import { getLocale } from "./i18n/locale"
+import { ui } from "./i18n/ui"
+import { syncThemeColor } from "./meta"
+
 export type Theme = "light" | "dark"
 
 const STORAGE_KEY = "crawler-demo-theme"
@@ -11,6 +15,7 @@ export function setTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme
   document.documentElement.style.colorScheme = theme
   localStorage.setItem(STORAGE_KEY, theme)
+  syncThemeColor(theme)
   window.dispatchEvent(new CustomEvent(EVENT, { detail: theme }))
   syncToggleLabel()
 }
@@ -24,11 +29,13 @@ export function initTheme(): void {
   if (saved === "light" || saved === "dark") {
     document.documentElement.dataset.theme = saved
     document.documentElement.style.colorScheme = saved
+    syncThemeColor(saved)
     syncToggleLabel()
     return
   }
   document.documentElement.dataset.theme = "light"
   document.documentElement.style.colorScheme = "light"
+  syncThemeColor("light")
 }
 
 export function mountThemeToggle(): HTMLButtonElement {
@@ -54,10 +61,15 @@ function syncToggleLabel(): void {
   const button = document.querySelector<HTMLButtonElement>(".theme-toggle")
   if (!button) return
   const dark = getTheme() === "dark"
-  const label = dark ? "Light mode" : "Dark mode"
+  const copy = ui(getLocale())
+  const label = dark ? copy.themeLight : copy.themeDark
   const icon = dark ? ICON_SUN : ICON_MOON
   button.innerHTML = `${icon}<span class="theme-toggle__label">${label}</span>`
-  button.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode")
+  button.setAttribute("aria-label", dark ? copy.themeToLight : copy.themeToDark)
+}
+
+export function refreshThemeToggle(): void {
+  syncToggleLabel()
 }
 
 export function onThemeChange(listener: () => void): () => void {

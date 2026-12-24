@@ -1,54 +1,78 @@
-import { esc, ident, link, phrase } from "./markup"
-import { references } from "./references"
-import { sections, type Section } from "./sections"
+import { getLocale } from "../i18n/locale"
+import { ca } from "./ca"
+import { en } from "./en"
+import { es } from "./es"
+import { esc, ident, link, phrase, skip } from "./markup"
+import type { ArticleCopy } from "./types"
+
+const COPY = { en, ca, es }
 
 export function articleHtml(): string {
-  const pages: Section[] = [
-    ...sections,
+  const copy = COPY[getLocale()]
+  return renderArticle(copy)
+}
+
+function renderArticle(copy: ArticleCopy): string {
+  const pages = [
+    ...copy.sections,
     {
       id: "notes",
-      title: "References",
-      body: `<ol class="refs">${references.map((item) => `<li>${item}</li>`).join("")}</ol>`,
+      title: copy.referencesTitle,
+      body: `<ol class="refs">${copy.references.map((item) => `<li>${item}</li>`).join("")}</ol>`,
+    },
+    {
+      id: "recap",
+      title: copy.recapTitle,
+      body: `
+        <div class="visit-recap">
+          <p data-recap-summary>${esc(copy.recapIdle)}</p>
+          <p>${esc(copy.recapSkip)}</p>
+        </div>
+      `,
     },
   ]
 
   return `
     <article class="page">
-      <p class="hatnote">Scroll to watch the crawler scan this page.</p>
-      <h1>How a crawler reads a page</h1>
+      <p class="hatnote">${esc(copy.hatnote)}</p>
+      <h1>${esc(copy.title)}</h1>
+      <aside class="skip-chrome" data-skip aria-label="${esc(copy.skipHeading)}">
+        <p class="skip-chrome__label">${esc(copy.skipHeading)}</p>
+        <nav class="skip-chrome__nav">
+          ${copy.skipNav.map((item) => skip(item)).join(" · ")}
+        </nav>
+        <p class="skip-chrome__cookie">${skip(copy.skipCookie)}</p>
+        <p class="skip-chrome__script">${skip(copy.skipScript)}</p>
+        <p class="skip-chrome__note">${esc(copy.skipExplain)}</p>
+      </aside>
       <table class="infobox">
-        <caption>Web crawler</caption>
+        <caption>${esc(copy.caption)}</caption>
         <tbody>
           <tr>
-            <th scope="row">Type</th>
-            <td>${phrase("document reader")}</td>
+            <th scope="row">${esc(copy.typeLabel)}</th>
+            <td>${phrase(copy.typeValue)}</td>
           </tr>
           <tr>
-            <th scope="row">Input</th>
-            <td>${phrase("URL")} and ${phrase("response headers")}</td>
+            <th scope="row">${esc(copy.inputLabel)}</th>
+            <td>${phrase(copy.inputUrl)} ${esc(copy.inputAnd)} ${phrase(copy.inputHeaders)}</td>
           </tr>
           <tr>
-            <th scope="row">Keeps</th>
-            <td>${phrase("text runs")}, ${phrase("identifiers")}, ${link("outgoing links", "#links")}</td>
+            <th scope="row">${esc(copy.keepsLabel)}</th>
+            <td>${phrase(copy.keepsText)}, ${phrase(copy.keepsIds)}, ${link(copy.keepsLinks, "#links")}</td>
           </tr>
           <tr>
-            <th scope="row">Skips</th>
-            <td>${phrase("scripts")}, ${phrase("session cookies")}</td>
+            <th scope="row">${esc(copy.skipsLabel)}</th>
+            <td>${phrase(copy.skipsScripts)}, ${phrase(copy.skipsCookies)}</td>
           </tr>
           <tr>
-            <th scope="row">Example</th>
-            <td>${ident("visit-id: 7f20")}</td>
+            <th scope="row">${esc(copy.exampleLabel)}</th>
+            <td>${ident(copy.exampleValue)}</td>
           </tr>
         </tbody>
       </table>
-      <p class="lede">
-        A crawler does not see a layout. It fetches a document, pulls out the
-        pieces it was taught to trust, and follows whatever those pieces point
-        to next. This page is the example. The spider in the middle is only
-        the reading made visible.
-      </p>
-      <nav class="toc" aria-label="Contents">
-        <div class="toc-title">Contents</div>
+      <p class="lede">${esc(copy.lede)}</p>
+      <nav class="toc" aria-label="${esc(copy.toc)}">
+        <div class="toc-title">${esc(copy.toc)}</div>
         <ol>
           ${pages.map((section) => `<li><a href="#${section.id}">${esc(section.title)}</a></li>`).join("\n")}
         </ol>

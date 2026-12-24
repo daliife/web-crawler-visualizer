@@ -1,5 +1,4 @@
 import { BODY_HALF_H, BODY_HALF_W, EYE_LOCAL_Y, MAX_TARGETS } from "./config"
-import { clearGlitchVars, syncHeldGlitch } from "./glitch"
 import { FACE_DOWN, eyePoint, legBow, shoulderAttach, solveLeg } from "./limb"
 import { restFoot } from "./rig"
 import { applySpiderTheme } from "./theme-colors"
@@ -35,21 +34,29 @@ export function createScene(cx: number, cy: number): Scene {
   const aimLine = document.createElementNS("http://www.w3.org/2000/svg", "line")
   const aimMark = document.createElementNS("http://www.w3.org/2000/svg", "circle")
   for (const line of [aimShadow, aimLine]) {
-    line.setAttribute("stroke-linecap", "square")
+    line.setAttribute("stroke-linecap", "round")
     line.setAttribute("visibility", "hidden")
   }
-  aimShadow.setAttribute("stroke-width", "8")
+  aimShadow.setAttribute("stroke-width", "3.4")
   aimShadow.setAttribute("stroke-opacity", "0.55")
-  aimLine.setAttribute("stroke-width", "2.5")
-  aimMark.setAttribute("stroke-width", "2")
+  aimLine.setAttribute("stroke-width", "1.55")
+  aimMark.setAttribute("stroke-width", "1.1")
   aimMark.setAttribute("visibility", "hidden")
   aimGroup.append(aimShadow, aimLine, aimMark)
 
   const body = document.createElementNS("http://www.w3.org/2000/svg", "g")
   body.setAttribute("class", "crawler-body")
   body.innerHTML = `
-    <rect class="spider-shell" x="${-BODY_HALF_W}" y="${-BODY_HALF_H}" width="${BODY_HALF_W * 2}" height="${BODY_HALF_H * 2}" stroke-width="1.5"></rect>
-    <rect class="spider-eye" x="-2" y="${EYE_LOCAL_Y - 2}" width="4" height="4"></rect>
+    <defs>
+      <clipPath id="spider-shell-clip">
+        <rect x="${-BODY_HALF_W + 1.2}" y="${-BODY_HALF_H + 1.2}" width="${BODY_HALF_W * 2 - 2.4}" height="${BODY_HALF_H * 2 - 2.4}"></rect>
+      </clipPath>
+    </defs>
+    <rect class="spider-shell" x="${-BODY_HALF_W}" y="${-BODY_HALF_H}" width="${BODY_HALF_W * 2}" height="${BODY_HALF_H * 2}" stroke-width="2.6"></rect>
+    <g clip-path="url(#spider-shell-clip)">
+      <rect class="spider-scan" x="${-BODY_HALF_W + 1.4}" y="${-BODY_HALF_H + 2}" width="${BODY_HALF_W * 2 - 2.8}" height="3.4"></rect>
+    </g>
+    <rect class="spider-eye" x="-2.5" y="${EYE_LOCAL_Y - 2.5}" width="5" height="5"></rect>
   `
 
   svg.append(legGroup, jointGroup, body, aimGroup)
@@ -58,8 +65,8 @@ export function createScene(cx: number, cy: number): Scene {
   for (let i = 0; i < MAX_TARGETS; i += 1) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
     path.setAttribute("fill", "none")
-    path.setAttribute("stroke-width", "2")
-    path.setAttribute("stroke-linecap", "square")
+    path.setAttribute("stroke-width", "2.85")
+    path.setAttribute("stroke-linecap", "round")
     path.setAttribute("stroke-linejoin", "round")
     path.setAttribute("visibility", "hidden")
 
@@ -123,9 +130,9 @@ export function drawLegs(slots: Slot[], cx: number, cy: number, heading: number)
     )
     slot.path.setAttribute("visibility", "visible")
     slot.shoulder.setAttribute("visibility", "hidden")
-    placeJoint(slot.mid, limb.knee.x, limb.knee.y, 2.25)
-    placeJoint(slot.knee, limb.ankle.x, limb.ankle.y, 2)
-    placeJoint(slot.foot, limb.foot.x, limb.foot.y, 2.75)
+    placeJoint(slot.mid, limb.knee.x, limb.knee.y, 3.1)
+    placeJoint(slot.knee, limb.ankle.x, limb.ankle.y, 2.8)
+    placeJoint(slot.foot, limb.foot.x, limb.foot.y, 3.6)
     for (const joint of [slot.mid, slot.knee, slot.foot]) {
       joint.setAttribute("visibility", "visible")
     }
@@ -158,8 +165,8 @@ export function drawAim(
   const dx = x - eye.x
   const dy = y - eye.y
   const len = Math.hypot(dx, dy) || 1
-  const startX = eye.x + (dx / len) * 5
-  const startY = eye.y + (dy / len) * 5
+  const startX = eye.x + (dx / len) * 4
+  const startY = eye.y + (dy / len) * 4
   for (const node of [scene.aimShadow, scene.aimLine]) {
     node.setAttribute("x1", startX.toFixed(1))
     node.setAttribute("y1", startY.toFixed(1))
@@ -169,9 +176,14 @@ export function drawAim(
   }
   scene.aimMark.setAttribute("cx", x.toFixed(1))
   scene.aimMark.setAttribute("cy", y.toFixed(1))
-  scene.aimMark.setAttribute("r", "6")
+  scene.aimMark.setAttribute("r", "2.4")
   scene.aimMark.setAttribute("visibility", "visible")
   markGazing(gazeKey)
+}
+
+export function setReading(scene: Scene, reading: boolean, checking: boolean): void {
+  scene.body.classList.toggle("is-reading", reading)
+  scene.body.classList.toggle("is-checking", checking)
 }
 
 export function hideAim(scene: Scene): void {
@@ -181,26 +193,18 @@ export function hideAim(scene: Scene): void {
   markGazing(null)
 }
 
-/** Tags already read stay marked while they remain on screen. */
-export function markScanned(gazed: Set<string>, visible: Set<string>): void {
-  const held = new Set<string>()
-  for (const key of gazed) {
-    if (visible.has(key)) held.add(key)
-  }
-
-  document.querySelectorAll<HTMLElement>(".is-held").forEach((el) => {
+/** Tags already read stay marked, even after they leave the screen. That is the index. */
+export function markScanned(gazed: Set<string>): void {
+  document.querySelectorAll<HTMLElement>("[data-scan]").forEach((el) => {
     const key = el.dataset.scanKey
-    if (!key || !held.has(key)) {
-      el.classList.remove("is-held", "scan-marked")
-      clearGlitchVars(el)
+    if (key && gazed.has(key)) {
+      el.classList.add("is-held")
+      return
+    }
+    if (el.classList.contains("is-held")) {
+      el.classList.remove("is-held")
     }
   })
-
-  for (const key of held) {
-    const el = document.querySelector<HTMLElement>(`[data-scan-key="${CSS.escape(key)}"]`)
-    el?.classList.add("is-held")
-  }
-  syncHeldGlitch(held)
 }
 
 function markGazing(gazeKey: string | null): void {

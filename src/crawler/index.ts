@@ -1,14 +1,24 @@
-import { advanceAim, createAimState } from "./aim"
-import { AIM_DWELL_MS, BODY_EASE_TAU_MS, STOP_KEY } from "./config"
-import { clearGlitchVars, markAnalyzing } from "./glitch"
+import { advanceAim, createAimState, settleAim } from "./aim"
+import { BODY_EASE_TAU_MS, STOP_KEY, VISION_HALF_ANGLE, inVisionCone } from "./config"
 import { FACE_DOWN } from "./limb"
 import { measure } from "./measure"
-import { createScene, drawAim, drawLegs, hideAim, markScanned } from "./scene"
+import { createScene, drawAim, drawLegs, hideAim, markScanned, setReading } from "./scene"
 import { applySpiderTheme } from "./theme-colors"
 import { onThemeChange } from "../theme"
+import { overlayBottom, overlayTop } from "../viewport"
 import { resetGait, syncLegs } from "./track"
 
-export function startCrawler(): void {
+export type CrawlerOptions = {
+  paused?: boolean
+  onAim?: (key: string | null) => void
+  onKeep?: (key: string) => void
+}
+
+export type CrawlerHandle = {
+  setPaused: (paused: boolean) => void
+}
+
+export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
   const root = window as Window & { [STOP_KEY]?: () => void }
   root[STOP_KEY]?.()
   document.querySelectorAll(".crawler-boxes, .crawler-legs").forEach((node) => node.remove())
@@ -17,13 +27,16 @@ export function startCrawler(): void {
     el.setAttribute("data-scan-key", String(index))
   })
 
-  const cx0 = window.innerWidth / 2
-  const cy0 = window.innerHeight / 2
+  const start = startPerch()
+  const cx0 = start.x
+  const cy0 = start.y
   resetGait()
   const scene = createScene(cx0, cy0)
   const aim = createAimState(cx0, cy0)
   let bodyX = cx0
   let bodyY = cy0
+  let perchX = cx0
+  let perchY = cy0
   let heading = FACE_DOWN
   let vx = 0
   let vy = 0
@@ -40,7 +53,10 @@ export function startCrawler(): void {
 
   let queued = false
   let alive = true
+  let paused = Boolean(options.paused)
   let last = performance.now()
+  let lastAimKey: string | null = null
+  const reported = new Set<string>()
 
   const frame = (now: number) => {
     queued = false
@@ -52,10 +68,27 @@ export function startCrawler(): void {
       scene.svg.setAttribute("viewBox", `0 0 ${window.innerWidth} ${window.innerHeight}`)
 
       const pool = measure(bodyX, bodyY)
-      const aiming = advanceAim(aim, pool, bodyX, bodyY, heading, dt, reduce)
-      const showAim = aiming && aim.key !== null && !aim.gazed.has(aim.key)
+      if (paused) aim.lastScroll = window.scrollY
+      const aiming = paused ? false : advanceAim(aim, pool, bodyX, bodyY)
+      let lookingKey = aiming && aim.key !== null && !aim.gazed.has(aim.key) ? aim.key : null
+      let lookingTarget = lookingKey ? pool.find((target) => target.key === lookingKey) : undefined
+      if (lookingKey !== lastAimKey) {
+        lastAimKey = lookingKey
+        options.onAim?.(lookingKey)
+      }
 
-      const dest = showAim ? bodyDestination(aim) : holdPosition(bodyX, bodyY)
+      if (!Number.isFinite(bodyX) || !Number.isFinite(bodyY) || !Number.isFinite(heading)) {
+        bodyX = window.innerWidth / 2
+        bodyY = window.innerHeight / 2
+        heading = FACE_DOWN
+      }
+      const dest = lookingTarget
+        ? bodyDestination(lookingTarget, perchX, perchY, aim.scrollDir)
+        : holdPosition(bodyX, bodyY)
+      if (lookingTarget) {
+        perchX = dest.x
+        perchY = dest.y
+      }
       const stepped = stepBody(bodyX, bodyY, dest.x, dest.y, dt, reduce)
       bodyX = stepped.x
       bodyY = stepped.y
@@ -69,7 +102,32 @@ export function startCrawler(): void {
       }
       lastPageX = pageX
       lastPageY = pageY
-      heading = turnToward(heading, vx, vy, dt, reduce)
+      heading = turnToward(
+        heading,
+        lookingTarget?.anchorX ?? null,
+        lookingTarget?.anchorY ?? null,
+        bodyX,
+        bodyY,
+        aim.scrollDir,
+        dt,
+        reduce,
+      )
+      if (!paused) settleAim(aim, pool, bodyX, bodyY, heading, dt, reduce)
+      lookingKey = !paused && aim.key !== null && !aim.gazed.has(aim.key) ? aim.key : null
+      lookingTarget = lookingKey ? pool.find((target) => target.key === lookingKey) : undefined
+      const facing = Boolean(
+        lookingTarget && inVisionCone(bodyX, bodyY, heading, lookingTarget.anchorX, lookingTarget.anchorY),
+      )
+      const showAim = Boolean(lookingKey && facing)
+      if (lookingKey !== lastAimKey) {
+        lastAimKey = lookingKey
+        options.onAim?.(lookingKey)
+      }
+      for (const key of aim.gazed) {
+        if (reported.has(key)) continue
+        reported.add(key)
+        options.onKeep?.(key)
+      }
 
       syncLegs(scene.slots, bodyX, bodyY, heading, vx, vy, reduce, dt)
       const degrees = ((heading - FACE_DOWN) * 180) / Math.PI
@@ -78,11 +136,11 @@ export function startCrawler(): void {
         `translate(${Math.round(bodyX)} ${Math.round(bodyY)}) rotate(${degrees.toFixed(1)})`,
       )
 
-      markAnalyzing(showAim ? aim.key : null, aim.dwell, AIM_DWELL_MS)
+      setReading(scene, Boolean(lookingKey), showAim)
       if (showAim) drawAim(scene, bodyX, bodyY, heading, aim.x, aim.y, aim.key)
       else hideAim(scene)
       drawLegs(scene.slots, bodyX, bodyY, heading)
-      markScanned(aim.gazed, new Set(pool.map((target) => target.key)))
+      markScanned(aim.gazed)
     } catch (error) {
       console.error(error)
     }
@@ -115,52 +173,138 @@ export function startCrawler(): void {
     scene.boxes.remove()
     scene.svg.remove()
     document.querySelectorAll("[data-scan]").forEach((node) => {
-      node.classList.remove("is-held", "is-gazing", "scan-analyze", "scan-marked")
-      if (node instanceof HTMLElement) clearGlitchVars(node)
+      node.classList.remove("is-held", "is-gazing")
     })
   }
 
   requestFrame()
-}
 
-/** The body only leans. The ray covers the distance, so it stays long. */
-const BODY_PULL = 0.16
-const BODY_LEASH = 0.14
-/** px per ms. Keeps the walk readable when the gaze jumps. */
-const BODY_MAX_SPEED = 0.32
-const VELOCITY_TAU_MS = 110
-const TURN_TAU_MS = 160
-/** rad per ms */
-const TURN_MAX = 0.0035
-/** Below this page speed the body keeps whatever way it faces. */
-const TURN_MIN_SPEED = 0.05
-/** Furthest the face may tilt away from straight down, in radians. */
-const MAX_TILT = 1
-/** The body drifts toward what it is reading, on a leash around the viewport center. */
-function bodyDestination(target: { x: number; y: number }): { x: number; y: number } {
-  const homeX = window.innerWidth / 2
-  const homeY = window.innerHeight / 2
-  let dx = (target.x - homeX) * BODY_PULL
-  let dy = (target.y - homeY) * BODY_PULL
-  const leash = Math.min(window.innerWidth, window.innerHeight) * BODY_LEASH
-  const len = Math.hypot(dx, dy)
-  if (len > leash) {
-    dx *= leash / len
-    dy *= leash / len
+  return {
+    setPaused(next: boolean) {
+      paused = next
+      if (!paused) aim.lastScroll = window.scrollY
+      requestFrame()
+    },
   }
-  return { x: homeX + dx, y: homeY + dy }
 }
 
-/** With nothing to read the body stays where it is, kept on the leash if the viewport resizes. */
+/** px per ms. A short walk when the line leaves the reading band, not a chase along the line. */
+const BODY_MAX_SPEED = 0.11
+const BODY_DEADZONE = 8
+const VELOCITY_TAU_MS = 180
+const TURN_TAU_MS = 280
+/** rad per ms */
+const TURN_MAX = 0.0024
+const READ_ABOVE = 108
+/** Keep the park until the line is behind the face, or too far ahead to read calmly. */
+const GAP_MIN = 48
+const GAP_MAX = 420
+
+/**
+ * Park above the first visible piece, facing down, so the visit can start
+ * without a walk or a turn.
+ */
+function startPerch(): { x: number; y: number } {
+  const minX = 48
+  const maxX = startMaxX()
+  const minY = Math.max(72, overlayTop() + 28)
+  const maxY = Math.max(minY, overlayBottom() - 56)
+  const first = firstVisibleScan()
+  const desktop = window.innerWidth >= 1101
+  const infobox = desktop ? document.querySelector(".infobox") : null
+  const box = infobox instanceof HTMLElement ? infobox.getBoundingClientRect() : null
+  let x = window.innerWidth / 2
+  const page = document.querySelector(".page")
+  const pageBox = page instanceof HTMLElement ? page.getBoundingClientRect() : null
+  const stacked = Boolean(infobox instanceof HTMLElement && getComputedStyle(infobox).float === "none")
+  if (desktop && stacked && pageBox && pageBox.left >= 180) {
+    x = pageBox.left - 86
+  } else if (desktop && box) {
+    x = box.left + box.width / 2
+  } else if (desktop && first) {
+    x = first.x
+  }
+  x = Math.max(minX, Math.min(maxX, x))
+  if (!first) {
+    return {
+      x,
+      y: Math.max(minY, Math.min(maxY, window.innerHeight / 2)),
+    }
+  }
+
+  let y = first.y - READ_ABOVE
+  if (desktop && box && !stacked) y = Math.min(y, box.top - 118)
+  if (desktop && stacked) {
+    const dx = Math.abs(first.x - x)
+    const minDy = dx / Math.tan(VISION_HALF_ANGLE - 0.12)
+    y = Math.min(y, first.y - Math.max(READ_ABOVE, minDy))
+  }
+  y = Math.max(minY, Math.min(maxY, y))
+  const ahead = Math.max(GAP_MIN, first.y - y)
+  const reach = ahead * Math.tan(VISION_HALF_ANGLE - 0.12)
+  if (first.x > x + reach) x = Math.min(maxX, first.x - reach)
+  if (first.x < x - reach) x = Math.max(minX, first.x + reach)
+  return { x, y }
+}
+
+/** Keep the desktop perch on the article, left of the floating panels. */
+function startMaxX(): number {
+  const fallback = window.innerWidth - 48
+  if (window.innerWidth < 1101) return fallback
+  const hud = document.querySelector(".guide-hud")
+  if (!(hud instanceof HTMLElement)) return fallback
+  return Math.max(48, Math.min(fallback, hud.getBoundingClientRect().left - 56))
+}
+
+function firstVisibleScan(): { x: number; y: number } | null {
+  const nodes = [...document.querySelectorAll<HTMLElement>("[data-scan-key]")].sort(
+    (a, b) => Number(a.dataset.scanKey) - Number(b.dataset.scanKey),
+  )
+  for (const el of nodes) {
+    for (const rect of el.getClientRects()) {
+      if (rect.width < 2 || rect.height < 2) continue
+      const visibleW = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
+      const visibleH = Math.min(rect.bottom, overlayBottom()) - Math.max(rect.top, overlayTop())
+      if (visibleW < rect.width * 0.55 || visibleH < rect.height * 0.55) continue
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Stay put while the current line is still in front of the body.
+ * The laser does the reading. The body only steps when the line leaves that band.
+ * Reading down, the body sits above the line. Reading up, it sits below so the face stays in front.
+ */
+function bodyDestination(
+  target: { anchorX: number; anchorY: number },
+  perchX: number,
+  perchY: number,
+  scrollDir: number,
+): { x: number; y: number } {
+  const gap = scrollDir < 0 ? perchY - target.anchorY : target.anchorY - perchY
+  const minY = Math.max(72, overlayTop() + 28)
+  const maxY = Math.max(minY, overlayBottom() - 56)
+  const onScreen = target.anchorY > overlayTop() + 12 && target.anchorY < overlayBottom() - 12
+  const inBand = onScreen && gap >= GAP_MIN && gap <= GAP_MAX
+  const above = scrollDir < 0 ? -READ_ABOVE : READ_ABOVE
+  const y = inBand ? Math.max(minY, Math.min(maxY, perchY)) : Math.max(minY, Math.min(maxY, target.anchorY - above))
+  const x = Math.max(48, Math.min(window.innerWidth - 48, perchX))
+  return { x, y }
+}
+
+/** With nothing to read the body stays where it is, inside the viewport. */
 function holdPosition(x: number, y: number): { x: number; y: number } {
-  const homeX = window.innerWidth / 2
-  const homeY = window.innerHeight / 2
-  const leash = Math.min(window.innerWidth, window.innerHeight) * BODY_LEASH
-  const dx = x - homeX
-  const dy = y - homeY
-  const len = Math.hypot(dx, dy)
-  if (len <= leash) return { x, y }
-  return { x: homeX + (dx * leash) / len, y: homeY + (dy * leash) / len }
+  const minY = Math.max(72, overlayTop() + 28)
+  const maxY = Math.max(minY, overlayBottom() - 56)
+  return {
+    x: Math.max(48, Math.min(window.innerWidth - 48, x)),
+    y: Math.max(minY, Math.min(maxY, y)),
+  }
 }
 
 function stepBody(
@@ -181,24 +325,48 @@ function stepBody(
     mx *= max / move
     my *= max / move
   }
+  if (Math.hypot(destX - x, destY - y) < BODY_DEADZONE) return { x, y }
   if (Math.hypot(destX - x - mx, destY - y - my) < 0.5) return { x: destX, y: destY }
   return { x: x + mx, y: y + my }
 }
 
-/**
- * The crawler reads top to bottom, so it always faces down the page.
- * Sideways travel only tilts it; scrolling up makes it back up instead of turning round.
- * Once it stops it keeps its last tilt.
- */
-function turnToward(heading: number, vx: number, vy: number, dt: number, reduce: boolean): number {
-  const speed = Math.hypot(vx, vy)
-  if (speed < TURN_MIN_SPEED) return heading
-  const tilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, Math.atan2(vx, Math.max(Math.abs(vy), speed * 0.35))))
-  const target = FACE_DOWN - tilt
-  let delta = target - heading
+function restHeading(scrollDir: number): number {
+  return scrollDir < 0 ? -Math.PI / 2 : FACE_DOWN
+}
+
+function angleDelta(from: number, to: number): number {
+  let delta = to - from
   while (delta > Math.PI) delta -= Math.PI * 2
   while (delta < -Math.PI) delta += Math.PI * 2
+  return delta
+}
+
+/**
+ * Face the reading direction.
+ * Turn only when the piece is outside the vision cone, and only far enough to see it.
+ */
+function turnToward(
+  heading: number,
+  lookX: number | null,
+  lookY: number | null,
+  bodyX: number,
+  bodyY: number,
+  scrollDir: number,
+  dt: number,
+  reduce: boolean,
+): number {
+  const rest = restHeading(scrollDir)
+  let target = rest
+  if (lookX !== null && lookY !== null) {
+    const restSees = inVisionCone(bodyX, bodyY, rest, lookX, lookY)
+    const nowSees = inVisionCone(bodyX, bodyY, heading, lookX, lookY)
+    if (restSees) target = rest
+    else if (nowSees) target = heading
+    else target = Math.atan2(lookY - bodyY, lookX - bodyX)
+  }
+  const delta = angleDelta(heading, target)
   if (reduce) return target
+  if (Math.abs(delta) < 0.02) return heading
   const step = delta * (1 - Math.exp(-dt / TURN_TAU_MS))
   const max = TURN_MAX * dt
   return heading + Math.max(-max, Math.min(max, step))

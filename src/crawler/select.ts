@@ -1,4 +1,4 @@
-import { LEG_REACH, MAX_TARGETS, MIN_GAZE } from "./config"
+import { LEG_REACH, MAX_TARGETS, MIN_LEG, visionRange } from "./config"
 import type { Slot, Target } from "./types"
 
 export function choose(pool: Target[], slots: Slot[], cx: number, cy: number): Target[] {
@@ -26,9 +26,8 @@ export function choose(pool: Target[], slots: Slot[], cx: number, cy: number): T
 }
 
 /**
- * An unread tag in the scroll direction, far enough that the ray crosses the page.
- * Scrolling down looks further down the document. Scrolling up looks back at fragments
- * the long ray skipped. Already-read tags are never chosen again.
+ * Next unread piece inside the vision range, in reading order.
+ * Down the page follows document order. Scrolling up looks back at pieces the ray skipped.
  */
 export function pickAim(
   pool: Target[],
@@ -38,40 +37,40 @@ export function pickAim(
   cx: number,
   cy: number,
 ): Target | null {
-  const fresh = pool.filter((target) => !gazed.has(target.key))
+  const range = visionRange()
+  const fresh = pool.filter((target) => {
+    if (gazed.has(target.key)) return false
+    return Math.hypot(target.anchorX - cx, target.anchorY - cy) <= range
+  })
   if (fresh.length === 0) return null
-  const dir = scrollDir < 0 ? -1 : 1
+
+  const ordered = [...fresh].sort((a, b) => Number(a.key) - Number(b.key))
   const from = fromKey === null ? NaN : Number(fromKey)
+  const dir = scrollDir < 0 ? -1 : 1
+  const previous = fromKey ? pool.find((target) => target.key === fromKey) : undefined
+  const sameLine = previous
+    ? ordered.filter((target) => Math.abs(target.anchorY - previous.anchorY) <= lineBand(previous, target))
+    : []
 
-  let ahead = fresh.filter((target) => inScrollDirection(target, dir, from, cy))
-  if (ahead.length === 0) {
-    ahead = fresh.filter((target) => dir * (target.anchorY - cy) > 12)
+  if (dir > 0) {
+    const along = sameLine
+      .filter((target) => !previous || target.anchorX >= previous.anchorX - 8)
+      .sort((a, b) => a.anchorX - b.anchorX || Number(a.key) - Number(b.key))
+    if (along[0]) return along[0]
+    const next = ordered.find((target) => Number.isNaN(from) || Number(target.key) > from)
+    return next ?? ordered[0] ?? null
   }
-  if (ahead.length === 0) return null
 
-  const desired = Math.min(window.innerWidth, window.innerHeight) * 0.58
-  const far = ahead.filter((target) => Math.hypot(target.anchorX - cx, target.anchorY - cy) >= MIN_GAZE)
-  const choices = far.length > 0 ? far : ahead
-
-  let best = choices[0]
-  let bestScore = Infinity
-  for (const target of choices) {
-    if (!best) break
-    const dist = Math.hypot(target.anchorX - cx, target.anchorY - cy)
-    const order = Number.isNaN(from) ? 0 : Math.abs(Number(target.key) - from)
-    const neighbor = order > 0 && order <= 2 ? 90 : 0
-    const score = Math.abs(dist - desired) + neighbor
-    if (score < bestScore) {
-      bestScore = score
-      best = target
-    }
-  }
-  return best ?? null
+  const back = sameLine
+    .filter((target) => !previous || target.anchorX <= previous.anchorX + 8)
+    .sort((a, b) => b.anchorX - a.anchorX || Number(b.key) - Number(a.key))
+  if (back[0]) return back[0]
+  const earlier = [...ordered].reverse().find((target) => Number.isNaN(from) || Number(target.key) < from)
+  return earlier ?? ordered[ordered.length - 1] ?? null
 }
 
-function inScrollDirection(target: Target, dir: number, from: number, cy: number): boolean {
-  if (Number.isNaN(from)) return dir * (target.anchorY - cy) >= -24
-  return dir * (Number(target.key) - from) > 0
+function lineBand(a: Target, b: Target): number {
+  return Math.max(16, Math.min(a.box.h, b.box.h) * 0.7)
 }
 
 /** Where the body walks when nothing is in scan range yet (no gaze UI). */
@@ -101,7 +100,7 @@ function nearest(
   for (const target of pool) {
     if (used.has(target.key)) continue
     const dist = Math.hypot(target.anchorX - cx, target.anchorY - cy)
-    if (dist > LEG_REACH) continue
+    if (dist < MIN_LEG || dist > LEG_REACH) continue
     let crowd = 0
     if (selected.length > 0) {
       let minSep = Math.PI

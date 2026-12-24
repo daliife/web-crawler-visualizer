@@ -1,9 +1,11 @@
-import { MIN_LEG } from "./config"
+import { overlayBottom, overlayTop } from "../viewport"
+import { visionRange } from "./config"
 import type { Box, Target } from "./types"
 
 export function measure(cx: number, cy: number): Target[] {
   const targets: Target[] = []
   const nodes = document.querySelectorAll<HTMLElement>("[data-scan-key]")
+  const range = visionRange()
 
   nodes.forEach((el) => {
     const key = el.dataset.scanKey
@@ -14,7 +16,7 @@ export function measure(cx: number, cy: number): Target[] {
     const anchorY = box.y + box.h / 2
     const dx = anchorX - cx
     const dy = anchorY - cy
-    if (Math.hypot(dx, dy) < MIN_LEG) return
+    if (Math.hypot(dx, dy) > range) return
     targets.push({
       key,
       anchorX,
@@ -30,16 +32,17 @@ export function measure(cx: number, cy: number): Target[] {
 function closestBox(el: Element, cx: number, cy: number): Box | null {
   const rects = el.getClientRects()
   const vw = window.innerWidth
-  const vh = window.innerHeight
+  const viewTop = overlayTop()
+  const viewBottom = overlayBottom()
   let best: Box | null = null
   let bestDist = Infinity
 
   for (const r of rects) {
     if (r.width < 2 || r.height < 2) continue
     const left = Math.max(r.left, 0)
-    const top = Math.max(r.top, 0)
+    const top = Math.max(r.top, viewTop)
     const right = Math.min(r.right, vw)
-    const bottom = Math.min(r.bottom, vh)
+    const bottom = Math.min(r.bottom, viewBottom)
     const visibleW = right - left
     const visibleH = bottom - top
     if (visibleW < r.width * 0.55 || visibleH < r.height * 0.55) continue

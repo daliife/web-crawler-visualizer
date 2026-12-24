@@ -2,8 +2,6 @@ export const STOP_KEY = "__webCrawlerStop"
 
 export const MAX_TARGETS = 8
 export const BODY_EASE_TAU_MS = 420
-/** Gaze eases toward the tag. Slower than a snap so the long ray does not flicker. */
-export const GAZE_EASE_TAU_MS = 280
 export const BODY_HALF_W = 8
 export const BODY_HALF_H = 20
 export const MIN_LEG = 40
@@ -11,13 +9,31 @@ export const MIN_LEG = 40
 export const LEG_L1 = 54
 export const LEG_L2 = 40
 export const LEG_L3 = 30
-/** How far the analysis ray can reach across the viewport. The body stays on a short leash. */
-export const SCAN_RADIUS = 1600
-/** Prefer a gaze that crosses the page instead of the tag sitting next to the body. */
-export const MIN_GAZE = 150
+/** Visible reach of the reader: far enough to cover the article in view. */
+export function visionRange(): number {
+  return Math.hypot(window.innerWidth, window.innerHeight) * 0.52
+}
+/** Half-width of the forward look. Pieces behind the face are out of view until it turns. */
+export const VISION_HALF_ANGLE = 1.05
+
+export function inVisionCone(
+  cx: number,
+  cy: number,
+  heading: number,
+  tx: number,
+  ty: number,
+): boolean {
+  const dx = tx - cx
+  const dy = ty - cy
+  if (Math.hypot(dx, dy) > visionRange()) return false
+  let delta = Math.atan2(dy, dx) - heading
+  while (delta > Math.PI) delta -= Math.PI * 2
+  while (delta < -Math.PI) delta += Math.PI * 2
+  return Math.abs(delta) <= VISION_HALF_ANGLE
+}
 /** Feet only plant inside a real step of the body. */
 export const LEG_REACH = LEG_L1 + LEG_L2 + LEG_L3 - 12
-export const AIM_DWELL_MS = 680
+export const AIM_DWELL_MS = 420
 /** Scroll distance before the ray moves on to the next tag. */
 export const SCROLL_STEP = 72
 /** Half-width of each leg's lane, in radians. Lanes do not overlap. */
