@@ -21,7 +21,7 @@ export function syncDocumentMeta(): void {
 }
 
 export function syncThemeColor(theme: Theme): void {
-  setMeta("name", "theme-color", theme === "dark" ? "#101418" : "#f8f9fa")
+  setMeta("name", "theme-color", theme === "dark" ? "#101418" : "#ffffff")
 }
 
 function setMeta(attr: "name" | "property", key: string, value: string): void {

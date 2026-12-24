@@ -1,4 +1,4 @@
-import { AIM_DWELL_MS, SCROLL_STEP, inVisionCone, visionRange } from "./config"
+import { SCROLL_STEP, inVisionCone, visionRange } from "./config"
 import { pickAim } from "./select"
 import type { AimState, Target } from "./types"
 
@@ -9,6 +9,7 @@ export function createAimState(x: number, y: number): AimState {
     x,
     y,
     dwell: 0,
+    hold: 0,
     scrollDir: 1,
     lastScroll: window.scrollY,
     pending: 0,
@@ -40,17 +41,20 @@ export function advanceAim(
     state.scrollDir * (current!.anchorY - cy) < -48 &&
     scrolledOn
 
-  if (lost || outOfReach || behind || read || !state.key) {
+  const resting = read && state.hold > 0 && !lost && !outOfReach
+  if (!resting && (lost || outOfReach || behind || read || !state.key)) {
     const next = pickAim(pool, state.gazed, state.scrollDir, state.key, cx, cy)
     if (next && next.key !== state.key) {
       state.key = next.key
       state.x = next.anchorX
       state.y = next.anchorY
       state.dwell = 0
+      state.hold = 0
       state.pending = 0
     } else if (lost || outOfReach) {
       state.key = null
       state.dwell = 0
+      state.hold = 0
     }
   }
 
@@ -62,6 +66,12 @@ export function advanceAim(
   return true
 }
 
+/** The piece under the beam: being read, or just read and still resting on it. */
+export function activeKey(state: AimState): string | null {
+  if (state.key === null) return null
+  return !state.gazed.has(state.key) || state.hold > 0 ? state.key : null
+}
+
 /** Read only after the face is turned toward the piece. */
 export function settleAim(
   state: AimState,
@@ -70,8 +80,13 @@ export function settleAim(
   cy: number,
   heading: number,
   dt: number,
-  reduce: boolean,
+  dwellMs: number,
+  holdMs: number,
 ): void {
+  if (state.hold > 0) {
+    state.hold = Math.max(0, state.hold - dt)
+    return
+  }
   const aiming = state.key ? pool.find((target) => target.key === state.key) : undefined
   if (!aiming || state.gazed.has(aiming.key)) return
   if (!inVisionCone(cx, cy, heading, aiming.anchorX, aiming.anchorY)) {
@@ -79,15 +94,7 @@ export function settleAim(
     return
   }
   state.dwell += dt
-  if (reduce || state.dwell >= AIM_DWELL_MS) {
-    state.gazed.add(aiming.key)
-    const next = pickAim(pool, state.gazed, state.scrollDir, aiming.key, cx, cy)
-    if (next && next.key !== aiming.key) {
-      state.key = next.key
-      state.x = next.anchorX
-      state.y = next.anchorY
-      state.dwell = 0
-      state.pending = 0
-    }
-  }
+  if (state.dwell < dwellMs) return
+  state.gazed.add(aiming.key)
+  state.hold = holdMs
 }

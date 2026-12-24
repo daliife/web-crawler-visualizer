@@ -1,7 +1,8 @@
-import { overlayBottom, overlayTop } from "../viewport"
+import { overlayBottom } from "../viewport"
 
 export type Playback = {
   playing: boolean
+  setSpeed: (speed: number) => void
   setPlaying: (playing: boolean) => void
   toggle: () => void
   destroy: () => void
@@ -9,7 +10,11 @@ export type Playback = {
 
 type PlaybackOptions = {
   paused?: boolean
-  onChange?: (playing: boolean) => void
+  speed?: number
+  /** `byScroll` is true when the visitor took over by scrolling. */
+  onChange?: (playing: boolean, byScroll: boolean) => void
+  /** Nothing left to read in view or further down. */
+  onDone?: () => void
 }
 
 const ADVANCE_MS = 860
@@ -19,6 +24,7 @@ const MAX_SCROLL_MS = 1600
 
 export function mountPlayback(options: PlaybackOptions = {}): Playback {
   let playing = !options.paused
+  let speed = options.speed ?? 1
   let alive = true
   let programmaticUntil = 0
   let quietUntil = 0
@@ -29,18 +35,17 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     quietUntil = Math.max(quietUntil, performance.now() + ms)
   }
 
-  const emit = () => options.onChange?.(playing)
+  const emit = (byScroll = false) => options.onChange?.(playing, byScroll)
 
-  const atBottom = () =>
-    window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 12
+  const isRead = (el: HTMLElement) => el.classList.contains("is-held") || el.classList.contains("is-skipped")
 
   const hasUnreadInView = () => {
     const nodes = document.querySelectorAll<HTMLElement>("[data-scan]")
     for (const el of nodes) {
-      if (el.classList.contains("is-held")) continue
+      if (isRead(el)) continue
       const rect = el.getBoundingClientRect()
       if (rect.width < 2 || rect.height < 2) continue
-      const visibleH = Math.min(rect.bottom, overlayBottom()) - Math.max(rect.top, overlayTop())
+      const visibleH = Math.min(rect.bottom, overlayBottom()) - Math.max(rect.top, 0)
       const visibleW = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
       if (visibleH >= rect.height * 0.55 && visibleW >= rect.width * 0.55) return true
     }
@@ -51,10 +56,11 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     let best: DOMRect | null = null
     const nodes = document.querySelectorAll<HTMLElement>("[data-scan]")
     for (const el of nodes) {
-      if (el.classList.contains("is-held")) continue
+      if (isRead(el)) continue
       const rect = el.getBoundingClientRect()
       if (rect.width < 2 || rect.height < 2) continue
-      if (rect.top < overlayBottom() - 8) continue
+      // A piece half hidden by the panel's edge still counts as below, or the visit would end without it.
+      if (rect.bottom <= overlayBottom()) continue
       if (!best || rect.top < best.top) best = rect
     }
     return best
@@ -73,10 +79,11 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     const distance = targetY - startY
     if (Math.abs(distance) < 2) return
     if (reduce) {
+      programmaticUntil = performance.now() + 180
       window.scrollTo(0, targetY)
       return
     }
-    const duration = Math.min(MAX_SCROLL_MS, Math.max(MIN_SCROLL_MS, Math.abs(distance) / SCROLL_PX_PER_MS))
+    const duration = Math.min(MAX_SCROLL_MS, Math.max(MIN_SCROLL_MS, Math.abs(distance) / SCROLL_PX_PER_MS)) / speed
     const t0 = performance.now()
     programmaticUntil = t0 + duration + 180
     stopScroll()
@@ -97,17 +104,14 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
   const advance = () => {
     if (!alive || !playing || document.hidden || scrollFrame) return
     if (hasUnreadInView()) return
-    if (atBottom()) {
-      playing = false
-      emit()
+    const next = nextUnreadBelow()
+    if (!next) {
+      options.onDone?.()
       return
     }
-    const next = nextUnreadBelow()
-    const viewTop = overlayTop()
-    const viewBottom = overlayBottom()
-    const band = Math.max(160, viewBottom - viewTop)
-    const desired = viewTop + band * 0.36
-    const raw = next ? next.top - desired : band * 0.28
+    const band = Math.max(160, overlayBottom())
+    const desired = band * 0.36
+    const raw = next.top - desired
     const delta = Math.max(48, Math.min(band * 0.34, raw))
     animateScrollBy(delta)
   }
@@ -118,7 +122,7 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     timer = window.setTimeout(() => {
       advance()
       tick()
-    }, ADVANCE_MS)
+    }, ADVANCE_MS / speed)
   }
 
   const pauseForUser = () => {
@@ -126,12 +130,14 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     playing = false
     window.clearTimeout(timer)
     stopScroll()
-    emit()
+    emit(true)
   }
 
   const onWheel = () => pauseForUser()
   const onTouch = () => pauseForUser()
   const onKey = (event: KeyboardEvent) => {
+    // Space on a button presses it; it does not scroll the page.
+    if (event.key === " " && event.target instanceof Element && event.target.closest("button")) return
     if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) {
       pauseForUser()
     }
@@ -156,14 +162,16 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     get playing() {
       return playing
     },
+    setSpeed(next: number) {
+      speed = next
+    },
     setPlaying(next: boolean) {
       playing = next
       emit()
       if (playing) {
         hush(800)
         tick()
-      }
-      else {
+      } else {
         window.clearTimeout(timer)
         stopScroll()
       }

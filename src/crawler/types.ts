@@ -37,6 +37,8 @@ export type AimState = {
   x: number
   y: number
   dwell: number
+  /** Time left resting on a piece that was just read. */
+  hold: number
   scrollDir: number
   lastScroll: number
   /** Scroll accumulated since the ray last changed tags. */

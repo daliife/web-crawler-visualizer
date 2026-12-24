@@ -2,6 +2,23 @@
 
 Use this document when changing the crawler demo or the example article. The **visual target** is the reference clip in the repo, not a generic “spider on a page” idea.
 
+## The story comes first
+
+The demo explains a crawler as **Open → Read → Follow → repeat**. The intro, the panel, and the ending all use those three steps, so keep the words and icons the same in all of them. The panel must always show the piece the beam is on. `src/main.ts` runs the visit; `src/guide/` draws it.
+
+Where the notes below differ from the current look (green spider, thin cyan beam, solid marks without glitch), the code is right. The clip is still the reference for legs and movement.
+
+## Two looks, never mixed
+
+- **The page** copies Wikipedia's layout and values (`src/style.css`, `src/article/`). No Wikipedia name, logo, or text.
+- **The teaching layer** is one flat green board (`--board`), the same in both themes, for the panel and the dialogs (`src/hud.css`). It must never look like part of the wiki, or like old hardware or paper.
+- One typeface on the board: Recursive (`--ui`), in four sizes, `--t1` to `--t4`, and two weights. The top of `src/hud.css` says what each is for. Do not add sizes in between.
+- One button style: outlined with a hard lower edge, filled with the accent for the main action, cream when selected. Anything clickable on the board uses it, and nothing else looks like it.
+- One spider mark for the favicon, the panel, and the drawings (`public/favicon.svg`, `SPIDER` in `src/guide/illustrations.ts`). Change both together, then export the PNG, ICO, and `og-image.png` again.
+- Progress is the spider walking its thread from Open to Follow. The same thread runs through the intro drawing and the ending.
+- A piece has the same highlighter color on the page and on the board. That is the color key, so there is no legend.
+- Sort with size and space, not boxes. Avoid cards in a row, pills, and icon tiles. If something new goes on the board, something else should leave.
+
 ## Reference video
 
 | | |

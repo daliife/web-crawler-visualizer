@@ -1,3 +1,5 @@
+import type { SkipReason } from "../guide/fragment"
+
 export function esc(text: string): string {
   return text
     .replaceAll("&", "&amp;")
@@ -11,7 +13,7 @@ export function link(text: string, href: string): string {
 }
 
 export function cite(text: string): string {
-  return `<span class="cite" data-scan data-scan-kind="citation">${esc(text)}</span>`
+  return `<span class="cite" data-scan data-scan-kind="citation">[${esc(text)}]</span>`
 }
 
 export function ident(text: string): string {
@@ -22,6 +24,7 @@ export function phrase(text: string): string {
   return `<span data-scan data-scan-kind="phrase">${esc(text)}</span>`
 }
 
-export function skip(text: string): string {
-  return `<span data-skip>${esc(text)}</span>`
+/** Part of the page, but not of the article. The spider checks it and leaves it out. */
+export function skip(reason: SkipReason, html: string): string {
+  return `<span data-scan data-scan-kind="skip" data-skip="${reason}">${html}</span>`
 }

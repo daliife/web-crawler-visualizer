@@ -1,0 +1,969 @@
+/*
+ * The teaching layer is one flat green board, so it never reads as part of the white wiki page.
+ *
+ * Four text sizes, set on .board, and nothing in between:
+ *   --t1  all running text and every button
+ *   --t2  section titles, their totals, and the lead under a dialog title
+ *   --t3  the piece being read
+ *   --t4  dialog titles
+ * Two weights: 700 for titles, values, and buttons; 400 for the rest.
+ * One button: outlined, or filled with the accent when it is the main action. Cream means selected.
+ */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.board {
+  --t1: 15px;
+  --t2: 18px;
+  --t3: 28px;
+  --t4: 44px;
+  --key-size: 44px;
+  background: var(--board);
+  color: var(--on-board);
+  font: var(--t1) / 1.45 var(--ui);
+}
+
+.board :is(h2, h3, p, ol, ul, li) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  list-style: none;
+}
+
+.board :is(h2, h3, .hud-now__top strong) {
+  font-size: var(--t2);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.board :is(.ui-icon, .theme-toggle__icon) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* Buttons ----------------------------------------------------------------- */
+
+.board button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--key-size);
+  margin: 0;
+  padding: 0 14px;
+  border: 1.5px solid var(--board-line);
+  border-radius: 6px;
+  background: var(--key);
+  box-shadow: 0 3px 0 var(--key-edge);
+  color: var(--on-board);
+  font: 700 var(--t1) / 1 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.board button:hover {
+  background: var(--key-hover);
+}
+
+.board button:active {
+  box-shadow: 0 1px 0 var(--key-edge);
+  transform: translateY(2px);
+}
+
+.board button:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--scan-now);
+  outline-offset: 2px;
+}
+
+.board :is(.guide-play, .guide-button--main) {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 3px 0 var(--accent-edge);
+  color: var(--on-accent);
+}
+
+.board :is(.guide-play, .guide-button--main):hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.board :is(.guide-play, .guide-button--main):active {
+  box-shadow: 0 1px 0 var(--accent-edge);
+}
+
+.board button[aria-pressed="true"] {
+  border-color: var(--on-board);
+  background: var(--on-board);
+  color: var(--on-accent);
+}
+
+/* Panel ------------------------------------------------------------------- */
+
+.demo-chrome {
+  /* Height of everything but the gaps, so the gaps can share what is left of the screen. */
+  --content: 664px;
+  --gap: clamp(14px, calc((100vh - 24px - var(--content)) / 4), 40px);
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap) 8px;
+  align-items: center;
+  width: 23rem;
+  padding: 24px 28px 28px;
+  border-radius: 6px;
+}
+
+.lang-switch {
+  display: flex;
+}
+
+.board .lang-switch button {
+  position: relative;
+  width: 41px;
+  padding: 0;
+  border-radius: 0;
+}
+
+.board .lang-switch button + button {
+  margin-left: -1.5px;
+}
+
+.board .lang-switch button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.board .lang-switch button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.board :is(.theme-toggle, .guide-speed) {
+  width: var(--key-size);
+  padding: 0;
+}
+
+.theme-toggle__label,
+.guide-how .ui-icon {
+  display: none;
+}
+
+.board .guide-how {
+  flex: 1;
+  padding: 0 8px;
+}
+
+.board .guide-play {
+  flex: 1;
+}
+
+.guide-hud,
+.hud-crawl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.guide-hud {
+  flex: 0 0 100%;
+}
+
+/* The spider walks its thread, starting above each step's name. */
+.thread {
+  --thread: 1.5px;
+  position: relative;
+  padding-top: 40px;
+  background: linear-gradient(var(--board-line) 0 0) 0 17px / 100% var(--thread) no-repeat;
+}
+
+.thread::before {
+  content: "";
+  position: absolute;
+  top: 17px;
+  left: 0;
+  width: var(--spider-x, 0%);
+  height: var(--thread);
+  background: var(--accent);
+  transition: width 0.5s ease;
+}
+
+.guide-hud[data-at="open"] {
+  --spider-x: 6%;
+}
+
+.guide-hud[data-at="read"] {
+  --spider-x: calc(32% + 48% * var(--done));
+}
+
+.guide-hud[data-at="follow"] {
+  --spider-x: 93%;
+}
+
+.thread-spider {
+  position: absolute;
+  top: 0;
+  left: var(--spider-x);
+  transition: left 0.5s ease;
+  transform: translateX(-50%) rotate(-90deg);
+}
+
+.guide-glyph {
+  display: block;
+  width: 36px;
+}
+
+.thread ol {
+  display: flex;
+}
+
+.thread li {
+  color: var(--on-board-soft);
+}
+
+.thread li:first-child {
+  width: 25%;
+}
+
+.thread li:last-child {
+  margin-left: auto;
+}
+
+.board .thread li[aria-current] {
+  color: var(--on-board);
+  font-weight: 700;
+}
+
+/* The piece under the beam is the biggest thing on the board. */
+.hud-now {
+  height: 164px;
+}
+
+.hud-now__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.hud-now__top span {
+  color: var(--on-board-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.board .hud-now__text {
+  margin: 8px 0 10px;
+  font-size: var(--t3);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 38px;
+}
+
+.hud-now__text mark {
+  display: -webkit-box;
+  overflow: hidden;
+  width: fit-content;
+  padding: 0 8px;
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.hud-now__text mark[data-kind="skip"] {
+  text-decoration-thickness: 2px;
+}
+
+.hud-now[data-verdict="out"] .hud-now__text mark {
+  padding: 0;
+}
+
+.hud-results {
+  display: grid;
+  gap: 14px;
+}
+
+.hud-bin {
+  padding-top: 12px;
+  border-top: 1px solid var(--board-rule);
+}
+
+.hud-bin h2,
+.hud-kinds li {
+  display: flex;
+  align-items: center;
+}
+
+.hud-bin strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.board .hud-kinds {
+  padding-top: 4px;
+}
+
+.hud-kinds li {
+  height: 26px;
+  color: var(--on-board-soft);
+}
+
+.hud-kinds li::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+  background: rgb(var(--kind));
+}
+
+.hud-kinds li {
+  --kind: var(--kind-phrase);
+}
+
+.hud-kinds li[data-row="identifier"] {
+  --kind: var(--kind-identifier);
+}
+
+.hud-kinds li[data-row="citation"] {
+  --kind: var(--kind-citation);
+}
+
+.hud-kinds li > span {
+  flex: 0 0 140px;
+  white-space: nowrap;
+}
+
+.board .hud-kinds li.is-active {
+  color: var(--on-board);
+}
+
+.hud-kinds strong {
+  font-weight: 400;
+}
+
+/* One tick per saved piece. */
+.ticks {
+  width: calc(var(--n, 0) * 4px);
+  height: 13px;
+  background: repeating-linear-gradient(90deg, rgb(var(--kind)) 0 2px, #0000 2px 4px);
+}
+
+.board .hud-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 6px;
+  height: 58px;
+  margin-top: 6px;
+}
+
+.board .hud-queue li:not(.is-empty) {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: rgb(var(--kind-link));
+  color: var(--scan-text);
+  line-height: 26px;
+}
+
+.board .hud-queue .is-empty {
+  color: var(--on-board-soft);
+}
+
+.guide-courier {
+  position: fixed;
+  top: -5px;
+  left: -5px;
+  z-index: 35;
+  width: 10px;
+  height: 10px;
+  background: rgb(var(--kind-link));
+  outline: 2px solid var(--board);
+  pointer-events: none;
+}
+
+/* Dialogs ----------------------------------------------------------------- */
+
+body.guide-dialog-open {
+  overflow: hidden;
+}
+
+.guide-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: safe center;
+  padding: 24px;
+  overflow: auto;
+}
+
+.guide-dialog[hidden] {
+  display: none;
+}
+
+.guide-dialog__backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--veil);
+}
+
+.guide-dialog__card {
+  --pad: 56px;
+  --gap: 40px;
+  position: relative;
+  width: min(920px, 100%);
+  padding: 52px var(--pad);
+  border-radius: 6px;
+}
+
+.board h2[id^="guide-"] {
+  font-size: var(--t4);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.board .guide-dialog__lead {
+  max-width: 36em;
+  margin-top: 14px;
+  font-size: var(--t2);
+}
+
+.guide-dialog__actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: var(--gap);
+}
+
+.guide-dialog__actions p {
+  max-width: 30em;
+  margin-left: 10px;
+  color: var(--on-board-soft);
+}
+
+.board .guide-button {
+  padding: 0 20px;
+}
+
+/* Intro: one drawing, edge to edge. Each step sits under its part of it. */
+.board .intro-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: var(--gap) calc(-1 * var(--pad)) 0;
+}
+
+.intro-steps div {
+  padding: 24px 12px 0 var(--pad);
+}
+
+/* Lines up with the small pages above it. */
+.intro-steps li:last-child div {
+  padding: 24px 12px 0 30%;
+}
+
+.board .intro-steps p {
+  margin-top: 4px;
+  color: var(--on-board-soft);
+}
+
+.art {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke-width: 6;
+}
+
+.art-page {
+  fill: #fff;
+}
+
+.art-text {
+  stroke: #c3cdc6;
+}
+
+.art-title {
+  stroke: #1b2a21;
+  stroke-width: 9;
+}
+
+.art-phrase {
+  stroke: rgb(var(--kind-phrase));
+  stroke-width: 13;
+}
+
+.art-name {
+  stroke: rgb(var(--kind-identifier));
+  stroke-width: 13;
+}
+
+.art-link {
+  stroke: rgb(var(--kind-link));
+  stroke-width: 13;
+}
+
+.art-thread {
+  stroke: var(--on-board-soft);
+  stroke-width: 1.3;
+}
+
+.art-beam {
+  stroke: #0094b8;
+  stroke-width: 2.2;
+}
+
+.art-label {
+  fill: var(--on-board);
+  font: 700 12.5px var(--ui);
+}
+
+.art-leg {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.art-body {
+  fill: var(--accent);
+}
+
+.art-eye {
+  fill: var(--board);
+}
+
+.is-on-page .art-leg {
+  stroke: #0a7024;
+}
+
+.is-on-page .art-body {
+  fill: #0a7024;
+}
+
+.is-on-page .art-eye {
+  fill: #fff;
+}
+
+/* Ending: the spider hangs over the next page, beside a search over what was kept. */
+.finale-body {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  gap: 56px;
+  margin-top: var(--gap);
+}
+
+.finale-path {
+  align-self: start;
+  background: linear-gradient(var(--board-line) 0 0) 17px 18px / 1.5px calc(100% - 36px) no-repeat;
+}
+
+.finale-path li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 36px;
+  white-space: nowrap;
+}
+
+.finale-path li > span {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+}
+
+.finale-path li > span:empty::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: rgb(var(--kind-link));
+}
+
+.finale-path .is-done > span:empty::before {
+  background: var(--on-board-soft);
+}
+
+.board .finale-path .is-done {
+  color: var(--on-board-soft);
+}
+
+.board .finale-path .is-next {
+  height: 56px;
+  font-size: var(--t2);
+  font-weight: 700;
+}
+
+.board .finale-search h3 + p {
+  margin-top: 4px;
+  color: var(--on-board-soft);
+}
+
+.finale-search__terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 8px;
+  margin: 16px 0;
+}
+
+/* The answer belongs to the web, so it is white and set like the page. */
+.finale-search__engine {
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--text);
+}
+
+.board .finale-search__box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: var(--t2);
+}
+
+.finale-search__result {
+  min-height: 124px;
+  padding: 14px 16px 16px;
+}
+
+.board .finale-search__result p {
+  font-family: var(--sans);
+}
+
+.board .finale-search__result .finale-search__count {
+  color: var(--muted);
+}
+
+.board .finale-search__result .finale-search__title {
+  color: var(--link);
+  font-size: var(--t2);
+}
+
+/* A long piece steps down in size so it still fits on two lines. */
+@media (min-width: 1101px) {
+  .board .hud-now__text.is-long {
+    font-size: 21px;
+    line-height: 31px;
+  }
+}
+
+/* Short laptop screens. ---------------------------------------------------- */
+
+@media (min-width: 1101px) and (max-height: 779px) {
+  .demo-chrome {
+    --t3: 22px;
+    --content: 624px;
+    padding-block: 18px 22px;
+  }
+
+  .hud-now {
+    height: 142px;
+  }
+
+  .board .hud-now__text,
+  .board .hud-now__text.is-long {
+    margin: 4px 0 8px;
+    line-height: 30px;
+  }
+
+  .hud-results {
+    gap: 10px;
+  }
+}
+
+@media (max-height: 800px) {
+  .guide-dialog__card {
+    --gap: 28px;
+    padding-block: 36px;
+  }
+}
+
+/* Tablet and phone: the board docks to the bottom, and its edge is the thread. */
+
+@media (max-width: 1100px) {
+  .demo-chrome {
+    --t2: 16px;
+    --t3: 22px;
+    --gap: 14px;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    padding: 20px 24px 14px;
+    border-radius: 0;
+  }
+
+  .guide-hud {
+    display: grid;
+    order: -1;
+    grid-template-columns: 1fr 2fr;
+    gap: 32px;
+  }
+
+  .thread {
+    --thread: 3px;
+    position: absolute;
+    inset: 0 0 auto;
+    padding: 0;
+    background: none;
+  }
+
+  .thread::before {
+    top: 0;
+  }
+
+  .thread-spider {
+    top: -17px;
+  }
+
+  /* On the edge the spider is half over the page, so its green has to show on both. */
+  .thread .art-leg {
+    stroke: #2e9a50;
+  }
+
+  .thread .art-body {
+    fill: #2e9a50;
+  }
+
+  .thread ol {
+    display: none;
+  }
+
+  .hud-now {
+    height: 132px;
+  }
+
+  .board .hud-now__text {
+    margin: 4px 0 8px;
+    line-height: 32px;
+  }
+
+  .hud-now__text mark {
+    -webkit-line-clamp: 1;
+  }
+
+  .hud-results {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 28px;
+    align-content: start;
+  }
+
+  .board .hud-queue {
+    height: auto;
+  }
+
+  .hud-bin {
+    padding: 0;
+    border: 0;
+  }
+
+  .hud-bin--queue {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .hud-kinds li {
+    height: 23px;
+  }
+
+  .ticks {
+    display: none;
+  }
+
+  .board .guide-play {
+    flex: 0 1 220px;
+  }
+
+  .board .guide-how {
+    flex: none;
+    margin-right: auto;
+    padding: 0 14px;
+  }
+}
+
+@media (max-width: 720px) {
+  .board {
+    --t1: 14px;
+    --t2: 16px;
+    --t3: 20px;
+    --t4: 30px;
+    --key-size: 40px;
+  }
+
+  .demo-chrome {
+    --t3: 20px;
+    --gap: 10px;
+    column-gap: 5px;
+    padding: 14px 16px 12px;
+  }
+
+  .guide-hud {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .hud-now {
+    height: 102px;
+  }
+
+  .board .hud-now__text {
+    margin: 2px 0 6px;
+    line-height: 29px;
+  }
+
+  .board .hud-now__reason {
+    line-height: 20px;
+  }
+
+  .hud-results {
+    grid-template-columns: repeat(3, auto);
+    gap: 14px;
+    justify-content: space-between;
+  }
+
+  .hud-bin--queue {
+    grid-area: auto;
+  }
+
+  .hud-kinds,
+  .board .hud-queue {
+    display: none;
+  }
+
+  .board .hud-bin h2 {
+    gap: 6px;
+    align-items: start;
+    font-size: var(--t1);
+    font-weight: 400;
+    line-height: 17px;
+  }
+
+  .hud-bin h2 strong {
+    order: -1;
+    margin: 0;
+    font-size: var(--t2);
+  }
+
+  .hud-bin h2 span {
+    max-width: 7em;
+    color: var(--on-board-soft);
+  }
+
+  .board .lang-switch button {
+    width: 33px;
+  }
+
+  .board .guide-how {
+    width: var(--key-size);
+    margin: 0;
+    padding: 0;
+  }
+
+  .guide-how .ui-icon {
+    display: block;
+  }
+
+  .guide-how span {
+    display: none;
+  }
+
+  .board .guide-play {
+    flex: 1;
+    gap: 4px;
+    padding: 0 2px;
+  }
+
+  .guide-dialog {
+    padding: 8px;
+  }
+
+  .guide-dialog__card {
+    --pad: 22px;
+    --gap: 24px;
+    padding-block: 28px 24px;
+  }
+
+  .board .guide-dialog__lead {
+    margin-top: 10px;
+  }
+
+  .board .intro-steps {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    margin: var(--gap) 0 0;
+  }
+
+  .intro-steps li {
+    display: grid;
+    grid-template-columns: 116px 1fr;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .intro-steps li div:nth-child(n) {
+    padding: 0;
+  }
+
+  .guide-dialog__actions {
+    flex-wrap: wrap;
+    gap: 14px 8px;
+  }
+
+  .guide-dialog__actions p {
+    margin: 0;
+  }
+
+  .board .guide-button {
+    flex: 1 0 auto;
+    height: 44px;
+    padding: 0 10px;
+  }
+
+  [data-replay] .ui-icon {
+    display: none;
+  }
+
+  .finale-search__terms {
+    gap: 10px 6px;
+  }
+
+  .board .finale-search__terms button {
+    padding: 0 9px;
+  }
+
+  .finale-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 16px;
+  }
+
+  .finale-path li {
+    height: 30px;
+  }
+
+  .board .finale-path .is-next {
+    height: 46px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread::before,
+  .thread-spider {
+    transition: none;
+  }
+
+  .board button:active {
+    transform: none;
+  }
+}

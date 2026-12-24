@@ -1,332 +1,331 @@
 import { getLocale } from "../i18n/locale"
-import { ui } from "../i18n/ui"
+import { ui, type Stage } from "../i18n/ui"
 import { syncPagePad } from "../viewport"
-import { fragmentFromKey, type Fragment, type FragmentKind } from "./fragment"
-import { ICON_HELP, ICON_PAUSE, ICON_PLAY } from "./icons"
+import { createDialog } from "./dialog"
+import { createFinale } from "./finale"
+import { elementFromKey, fragmentFromKey, type Fragment, type FragmentKind } from "./fragment"
+import { ICON_HELP, ICON_PAUSE, ICON_PLAY, ICON_REPLAY } from "./icons"
+import { sceneStep, SPIDER_GLYPH } from "./illustrations"
 
 const INTRO_KEY = "crawler-demo-intro-seen"
-const RECENT_LIMIT = 3
-const SKIP_COUNT = 3
+const STAGES: Stage[] = ["open", "read", "follow"]
+const ADDRESS = "wiki.example"
+const LONG_PIECE = 34
+const INDEX_KINDS = ["phrase", "identifier", "citation"] as const
+
+type Verdict = "checking" | "indexed" | "queued" | "duplicate" | "out" | "unread"
+
+export type GuideHandlers = {
+  onIntroOpen: () => void
+  onIntroClose: () => void
+  onPlayToggle: () => void
+  onSpeed: () => void
+  onInspect: () => void
+  onReplay: () => void
+}
 
 export type Guide = {
-  introOpen: boolean
+  readonly introOpen: boolean
+  readonly allRead: boolean
   setAim: (key: string | null) => void
   addKeep: (key: string) => void
+  /** True the first time a kind of piece shows up, so the spider can slow down for it. */
+  isNew: (key: string) => boolean
+  setStage: (stage: Stage) => void
   setPlaying: (playing: boolean) => void
-  onIntroOpen: (listener: () => void) => void
-  onIntroClose: (listener: () => void) => void
-  onPlayToggle: (listener: () => void) => void
+  setSpeed: (speed: number) => void
+  openFinale: () => void
   destroy: () => void
 }
 
-export function mountGuide(): Guide {
+export function mountGuide(handlers: GuideHandlers): Guide {
   const copy = ui(getLocale())
-  const recapIdle = document.querySelector("[data-recap-summary]")?.textContent ?? ""
-  const seen = localStorage.getItem(INTRO_KEY) === "1"
-  const openListeners: Array<() => void> = []
-  const closeListeners: Array<() => void> = []
-  const playListeners: Array<() => void> = []
-  const kept = new Map<string, Fragment>()
-  const counts: Record<FragmentKind, number> = {
-    link: 0,
-    citation: 0,
-    identifier: 0,
-    phrase: 0,
-  }
+  const recap = document.querySelector("[data-recap-summary]")
+  const total = document.querySelectorAll("[data-scan]").length
+  const read = new Map<string, Fragment>()
+  const queue: string[] = []
+  const verdicts = new Map<string, Verdict>()
+  const counts: Record<FragmentKind, number> = { link: 0, citation: 0, identifier: 0, phrase: 0, skip: 0 }
 
-  const how = document.createElement("button")
-  how.type = "button"
-  how.className = "guide-how"
-  how.innerHTML = `${ICON_HELP}<span>${copy.how}</span>`
-  how.setAttribute("aria-label", copy.how)
+  let stage: Stage = "open"
+  let playing = false
+  let lastAim: string | null = null
+  let inspected: HTMLElement | null = null
 
-  const play = document.createElement("button")
-  play.type = "button"
-  play.className = "guide-play"
-  play.innerHTML = `${ICON_PLAY}<span>${copy.play}</span>`
+  const how = button("guide-how", `${ICON_HELP}<span>${copy.how}</span>`, copy.how)
+  const play = button("guide-play", "", copy.play)
   play.title = copy.playHint
-  play.setAttribute("aria-label", copy.play)
-
-  const legend = document.createElement("aside")
-  legend.className = "guide-legend"
-  legend.setAttribute("aria-label", copy.legendTitle)
-  legend.innerHTML = `
-    <h2 class="guide-legend__title">${copy.legendTitle}</h2>
-    <ul class="guide-legend__keys">
-      <li><span class="guide-key guide-key--body" aria-hidden="true"></span><span>${copy.legendSpider}</span></li>
-      <li><span class="guide-key guide-key--look" aria-hidden="true">Aa</span><span>${copy.legendLook}</span></li>
-      <li><span class="guide-key guide-key--keep" aria-hidden="true">Aa</span><span>${copy.legendKeep}</span></li>
-      <li><span class="guide-key guide-key--skip" aria-hidden="true">Aa</span><span>${copy.legendSkip}</span></li>
-    </ul>
-    <ul class="guide-legend__kinds">
-      <li><span class="guide-chip" data-kind="link">${copy.legendLinks}</span></li>
-      <li><span class="guide-chip" data-kind="identifier">${copy.legendNames}</span></li>
-      <li><span class="guide-chip" data-kind="citation">${copy.legendCitations}</span></li>
-      <li><span class="guide-chip" data-kind="phrase">${copy.legendText}</span></li>
-    </ul>
-  `
-
-  const panel = document.createElement("aside")
-  panel.className = "guide-extract"
-  panel.setAttribute("aria-label", copy.extractTitle)
-  panel.innerHTML = `
-    <h2 class="guide-extract__title">${copy.extractTitle}</h2>
-    <p class="guide-progress">
-      <span data-progress-label>${copy.progressLabel(0, 0)}</span>
-      <span class="guide-progress__track" aria-hidden="true"><span class="guide-progress__fill" data-progress-fill></span></span>
-    </p>
-    <p class="guide-extract__status" data-extract-status>${copy.extractWait}</p>
-    <div class="guide-extract__now" data-extract-now hidden>
-      <p class="guide-extract__kicker" data-extract-kicker>${copy.extractNow}</p>
-      <p class="guide-extract__text" data-extract-text></p>
-      <p class="guide-extract__meta">
-        <span class="guide-chip" data-extract-kind></span>
-        <span class="guide-extract__reason" data-extract-reason></span>
-      </p>
-    </div>
-    <p class="guide-extract__section" data-extract-counts>${copy.extractCounts}</p>
-    <ul class="guide-bars" data-bars>
-      <li><span class="guide-bars__label"><i class="guide-dot" data-kind="link"></i>${copy.links}</span><span class="guide-bars__track"><span class="guide-bars__fill guide-bars__fill--link" data-bar-link></span></span><strong data-count-link>0</strong></li>
-      <li><span class="guide-bars__label"><i class="guide-dot" data-kind="identifier"></i>${copy.ids}</span><span class="guide-bars__track"><span class="guide-bars__fill guide-bars__fill--identifier" data-bar-identifier></span></span><strong data-count-identifier>0</strong></li>
-      <li><span class="guide-bars__label"><i class="guide-dot" data-kind="citation"></i>${copy.citations}</span><span class="guide-bars__track"><span class="guide-bars__fill guide-bars__fill--citation" data-bar-citation></span></span><strong data-count-citation>0</strong></li>
-      <li><span class="guide-bars__label"><i class="guide-dot" data-kind="phrase"></i>${copy.textRuns}</span><span class="guide-bars__track"><span class="guide-bars__fill guide-bars__fill--phrase" data-bar-phrase></span></span><strong data-count-phrase>0</strong></li>
-      <li><span class="guide-bars__label"><i class="guide-dot guide-dot--skip"></i>${copy.skipped}</span><span class="guide-bars__track"><span class="guide-bars__fill guide-bars__fill--skip" data-bar-skip></span></span><strong data-count-skip>${SKIP_COUNT}</strong></li>
-    </ul>
-    <ol class="guide-extract__recent" data-extract-recent hidden></ol>
-    <p class="guide-extract__live" data-extract-live aria-live="polite"></p>
-  `
-
-  const intro = document.createElement("div")
-  intro.className = "guide-intro"
-  intro.hidden = seen
-  intro.innerHTML = `
-    <div class="guide-intro__backdrop" data-intro-dismiss></div>
-    <div class="guide-intro__card" role="dialog" aria-modal="true" aria-labelledby="guide-intro-title">
-      <h2 id="guide-intro-title">${copy.introTitle}</h2>
-      <p class="guide-intro__lead">${copy.introLead}</p>
-      <p class="guide-intro__hint">${copy.introHint}</p>
-      <ul class="guide-intro__marks">
-        <li><span class="guide-key guide-key--body" aria-hidden="true"></span><span>${copy.legendSpider}</span></li>
-        <li><span class="guide-key guide-key--look" aria-hidden="true">Aa</span><span>${copy.legendLook}</span></li>
-        <li><span class="guide-key guide-key--keep" aria-hidden="true">Aa</span><span>${copy.legendKeep}</span></li>
-        <li><span class="guide-key guide-key--skip" aria-hidden="true">Aa</span><span>${copy.legendSkip}</span></li>
-      </ul>
-      <button type="button" class="guide-intro__start" data-intro-dismiss>${copy.introStart}</button>
-    </div>
-  `
+  const speed = button("guide-speed", "1×", copy.speed(1))
 
   const hud = document.createElement("div")
   hud.className = "guide-hud"
-  hud.append(legend, panel)
-  document.body.append(how, play, hud, intro)
+  hud.innerHTML = `
+    <section class="hud-crawl" aria-label="${copy.crawlLabel}">
+      <div class="thread">
+        <span class="thread-spider">${SPIDER_GLYPH}</span>
+        <ol>${STAGES.map((name) => `<li data-stage="${name}">${copy.stage[name]}</li>`).join("")}</ol>
+      </div>
+      <div class="hud-now" data-now data-verdict="queued">
+        <p class="hud-now__top"><strong data-now-verdict></strong><span data-progress></span></p>
+        <p class="hud-now__text"><mark data-now-text></mark></p>
+        <p class="hud-now__reason" data-now-reason></p>
+      </div>
+    </section>
+    <section class="hud-results" aria-label="${copy.resultsLabel}">
+      <div class="hud-bin">
+        <h2><span>${copy.index}</span><strong data-count="index">0</strong></h2>
+        <ul class="hud-kinds">
+          ${INDEX_KINDS.map((kind) => `<li data-row="${kind}"><span>${copy.indexRows[kind]}</span><i class="ticks" data-kind="${kind}"></i><strong data-count="${kind}">0</strong></li>`).join("")}
+        </ul>
+      </div>
+      <div class="hud-bin hud-bin--out">
+        <h2><span>${copy.out}</span><strong data-count="skip">0</strong></h2>
+      </div>
+      <div class="hud-bin hud-bin--queue">
+        <h2><span>${copy.queue}</span><strong data-count="queue">0</strong></h2>
+        <ol class="hud-queue" data-queue><li class="is-empty">${copy.queueEmpty}</li></ol>
+      </div>
+    </section>
+    <p class="visually-hidden" data-live aria-live="polite"></p>
+  `
+  document.body.append(how, hud, play, speed)
+
+  const need = <T extends HTMLElement = HTMLElement>(selector: string): T => {
+    const el = hud.querySelector<T>(selector)
+    if (!el) throw new Error(`Guide markup is missing ${selector}`)
+    return el
+  }
+  const nowEl = need("[data-now]")
+  const verdictEl = need("[data-now-verdict]")
+  const progressEl = need("[data-progress]")
+  const textEl = need("[data-now-text]")
+  const reasonEl = need("[data-now-reason]")
+  const queueEl = need("[data-queue]")
+  const liveEl = need("[data-live]")
+
+  const intro = createDialog({
+    titleId: "guide-intro-title",
+    html: `
+      <h2 id="guide-intro-title">${copy.introTitle}</h2>
+      <p class="guide-dialog__lead">${copy.introLead}</p>
+      <ol class="intro-steps">
+        ${STAGES.map(
+          (name) => `<li>${sceneStep(name)}<div><h3>${copy.introSteps[name].title}</h3><p>${copy.introSteps[name].text}</p></div></li>`,
+        ).join("")}
+      </ol>
+      <div class="guide-dialog__actions">
+        <button type="button" class="guide-button guide-button--main" data-dismiss data-autofocus>${ICON_PLAY}<span>${copy.introStart}</span></button>
+        <p>${copy.introHint}</p>
+      </div>
+    `,
+    onOpen: handlers.onIntroOpen,
+    onClose() {
+      localStorage.setItem(INTRO_KEY, "1")
+      handlers.onIntroClose()
+    },
+  })
+  const finale = createFinale(copy, handlers.onReplay)
+
   const padPage = () => syncPagePad()
   const hudResize = new ResizeObserver(padPage)
   hudResize.observe(hud)
   window.addEventListener("resize", padPage)
-  padPage()
-
-  const statusEl = panel.querySelector<HTMLElement>("[data-extract-status]")
-  const nowEl = panel.querySelector<HTMLElement>("[data-extract-now]")
-  const kickerEl = panel.querySelector<HTMLElement>("[data-extract-kicker]")
-  const textEl = panel.querySelector<HTMLElement>("[data-extract-text]")
-  const kindEl = panel.querySelector<HTMLElement>("[data-extract-kind]")
-  const reasonEl = panel.querySelector<HTMLElement>("[data-extract-reason]")
-  const recentEl = panel.querySelector<HTMLOListElement>("[data-extract-recent]")
-  const liveEl = panel.querySelector<HTMLElement>("[data-extract-live]")
-  const progressLabel = panel.querySelector<HTMLElement>("[data-progress-label]")
-  const progressFill = panel.querySelector<HTMLElement>("[data-progress-fill]")
-  const startBtn = intro.querySelector<HTMLButtonElement>("[data-intro-dismiss].guide-intro__start")
-  if (!statusEl || !nowEl || !kickerEl || !textEl || !kindEl || !reasonEl || !recentEl || !liveEl || !progressLabel || !progressFill || !startBtn) {
-    throw new Error("Guide markup is incomplete")
-  }
-
-  let introOpen = !seen
-  let lastAim: string | null = null
-  let lastKept: Fragment | null = null
-
-  const setIntroOpen = (open: boolean) => {
-    if (introOpen === open) return
-    introOpen = open
-    intro.hidden = !open
-    document.body.classList.toggle("guide-intro-open", open)
-    if (open) {
-      startBtn.focus()
-      for (const listener of openListeners) listener()
-      return
-    }
-    localStorage.setItem(INTRO_KEY, "1")
-    how.focus()
-    for (const listener of closeListeners) listener()
-  }
 
   const setCount = (name: string, value: number) => {
-    const node = panel.querySelector(`[data-count-${name}]`)
-    if (node) node.textContent = String(value)
+    need(`[data-count="${name}"]`).textContent = String(value)
+    hud.querySelector<HTMLElement>(`.ticks[data-kind="${name}"]`)?.style.setProperty("--n", String(value))
   }
 
-  const setBar = (name: string, value: number, max: number) => {
-    const node = panel.querySelector<HTMLElement>(`[data-bar-${name}]`)
-    if (node) node.style.width = `${max === 0 ? 0 : Math.round((value / max) * 100)}%`
-  }
-
-  const renderCounts = () => {
-    const total = document.querySelectorAll("[data-scan]").length
-    setCount("link", counts.link)
+  const render = () => {
+    setCount("phrase", counts.phrase)
     setCount("identifier", counts.identifier)
     setCount("citation", counts.citation)
-    setCount("phrase", counts.phrase)
-    const max = Math.max(counts.link, counts.identifier, counts.citation, counts.phrase, SKIP_COUNT, 1)
-    setBar("link", counts.link, max)
-    setBar("identifier", counts.identifier, max)
-    setBar("citation", counts.citation, max)
-    setBar("phrase", counts.phrase, max)
-    setBar("skip", SKIP_COUNT, max)
-    progressLabel.textContent = copy.progressLabel(kept.size, total)
-    progressFill.style.width = `${total === 0 ? 0 : Math.round((kept.size / total) * 100)}%`
-    const recap = document.querySelector("[data-recap-summary]")
-    if (recap) {
-      recap.textContent =
-        kept.size === 0
-          ? recapIdle
-          : copy.recapSummary(kept.size, counts.link, counts.identifier, counts.citation, counts.phrase)
+    setCount("index", counts.phrase + counts.identifier + counts.citation)
+    setCount("queue", queue.length)
+    setCount("skip", counts.skip)
+    progressEl.innerHTML = `<span aria-hidden="true">${read.size}/${total}</span><span class="visually-hidden">${copy.progressLabel(read.size, total)}</span>`
+    hud.style.setProperty("--done", String(read.size / total))
+    const kept = read.size - counts.skip
+    if (recap && kept > 0) {
+      recap.textContent = copy.recapSummary(kept, counts.link, counts.identifier, counts.citation, counts.phrase)
     }
   }
 
-  const showFragment = (fragment: Fragment, mode: "analyzing" | "kept") => {
-    nowEl.hidden = false
-    statusEl.hidden = true
-    kickerEl.textContent = mode === "analyzing" ? copy.extractNow : copy.extractStored
+  const show = (fragment: Fragment, verdict: Verdict) => {
+    nowEl.dataset.verdict = verdict
+    verdictEl.textContent = copy.verdict[verdict]
+    textEl.dataset.kind = fragment.kind
     textEl.textContent = fragment.text
-    kindEl.textContent = copy.kind[fragment.kind]
-    kindEl.dataset.kind = fragment.kind
-    reasonEl.hidden = mode === "analyzing"
-    reasonEl.textContent = mode === "analyzing" ? "" : copy.reason[fragment.kind]
-    nowEl.dataset.mode = mode
+    textEl.parentElement?.classList.toggle("is-long", fragment.text.length > LONG_PIECE)
+    if (verdict === "duplicate") reasonEl.textContent = copy.reasonDuplicate
+    else if (fragment.kind === "skip") reasonEl.textContent = fragment.skip ? copy.reasonSkip[fragment.skip] : ""
+    else reasonEl.textContent = copy.reason[fragment.kind]
+    hud.querySelectorAll<HTMLElement>("[data-row]").forEach((row) => {
+      row.classList.toggle("is-active", row.dataset.row === fragment.kind)
+    })
   }
 
-  const renderRecent = () => {
-    const items = [...kept.values()].slice(-RECENT_LIMIT).reverse()
-    recentEl.hidden = items.length === 0
-    recentEl.replaceChildren(
-      ...items.map((fragment) => {
-        const item = document.createElement("li")
-        item.innerHTML = `<span class="guide-chip" data-kind="${fragment.kind}">${copy.kind[fragment.kind]}</span> ${escapeHtml(fragment.text)}`
-        return item
-      }),
-    )
+  /** Before and after the reading, the panel talks about an address instead of a piece. */
+  const showAddress = (title: string, address: string, text: string) => {
+    nowEl.dataset.verdict = "queued"
+    verdictEl.textContent = title
+    textEl.dataset.kind = "link"
+    textEl.textContent = address
+    textEl.parentElement?.classList.remove("is-long")
+    reasonEl.textContent = text
   }
 
-  const onHow = () => setIntroOpen(true)
-  const onPlay = () => {
-    for (const listener of playListeners) listener()
-  }
-  const onIntroClick = (event: Event) => {
-    const target = event.target
-    if (target instanceof HTMLElement && target.hasAttribute("data-intro-dismiss")) setIntroOpen(false)
-  }
-  const onIntroKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault()
-      setIntroOpen(false)
-      return
-    }
-    if (event.key !== "Tab") return
-    const focusable = [...intro.querySelectorAll<HTMLElement>("button")]
-    if (focusable.length === 0) return
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-    if (!first || !last) return
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first.focus()
-    }
+  const clearInspected = () => {
+    inspected?.classList.remove("is-inspected")
+    inspected = null
   }
 
-  how.addEventListener("click", onHow)
-  play.addEventListener("click", onPlay)
-  intro.addEventListener("click", onIntroClick)
-  intro.addEventListener("keydown", onIntroKey)
-
-  if (introOpen) {
-    document.body.classList.add("guide-intro-open")
-    queueMicrotask(() => startBtn.focus())
+  const syncPlay = () => {
+    const done = stage === "follow"
+    const label = done ? copy.replay : playing ? copy.pause : copy.play
+    play.innerHTML = `${done ? ICON_REPLAY : playing ? ICON_PAUSE : ICON_PLAY}<span>${label}</span>`
+    play.setAttribute("aria-label", label)
+    play.classList.toggle("is-playing", playing && !done)
   }
 
-  renderCounts()
+  const onPageClick = (event: MouseEvent) => {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-scan-key]") : null
+    const key = target?.dataset.scanKey
+    const fragment = key ? fragmentFromKey(key) : null
+    if (!target || !key || !fragment) return
+    event.preventDefault()
+    handlers.onInspect()
+    clearInspected()
+    inspected = target
+    target.classList.add("is-inspected")
+    show(fragment, verdicts.get(key) ?? "unread")
+    liveEl.textContent = `${verdictEl.textContent}: ${fragment.text}. ${reasonEl.textContent}`
+  }
+
+  const app = document.querySelector<HTMLElement>("#app")
+  app?.addEventListener("click", onPageClick)
+  how.addEventListener("click", () => intro.open())
+  play.addEventListener("click", handlers.onPlayToggle)
+  speed.addEventListener("click", handlers.onSpeed)
+
+  render()
+  syncPlay()
+  padPage()
+  if (localStorage.getItem(INTRO_KEY) !== "1") intro.open()
 
   return {
     get introOpen() {
-      return introOpen
+      return intro.isOpen
+    },
+    get allRead() {
+      return read.size >= total
     },
     setAim(key) {
       if (key === lastAim) return
       lastAim = key
-      if (!key) {
-        if (lastKept) {
-          showFragment(lastKept, "kept")
-          return
-        }
-        nowEl.hidden = true
-        statusEl.hidden = false
-        statusEl.textContent = kept.size ? copy.extractScroll : copy.extractWait
-        return
-      }
+      if (!key) return
       const fragment = fragmentFromKey(key)
       if (!fragment) return
-      showFragment(fragment, "analyzing")
+      clearInspected()
+      show(fragment, "checking")
     },
     addKeep(key) {
-      if (kept.has(key)) return
-      const fragment = fragmentFromKey(key)
+      const fragment = read.has(key) ? null : fragmentFromKey(key)
       if (!fragment) return
-      kept.set(key, fragment)
+      read.set(key, fragment)
       counts[fragment.kind] += 1
-      lastKept = fragment
-      renderCounts()
-      renderRecent()
-      showFragment(fragment, "kept")
-      liveEl.textContent = copy.liveStored(copy.kind[fragment.kind], fragment.text)
+      let verdict: Verdict = "indexed"
+      if (fragment.kind === "skip") verdict = "out"
+      else if (fragment.kind === "link" && fragment.address) {
+        const known = queue.includes(fragment.address)
+        verdict = known ? "duplicate" : "queued"
+        if (!known) {
+          queue.push(fragment.address)
+          addToQueue(queueEl, fragment.address)
+          sendToQueue(elementFromKey(key), need(".hud-bin--queue h2"))
+        }
+      }
+      verdicts.set(key, verdict)
+      render()
+      show(fragment, verdict)
     },
-    setPlaying(playing) {
-      const label = playing ? copy.pause : copy.play
-      play.innerHTML = `${playing ? ICON_PAUSE : ICON_PLAY}<span>${label}</span>`
-      play.setAttribute("aria-label", label)
-      play.setAttribute("aria-pressed", playing ? "true" : "false")
-      play.classList.toggle("is-playing", playing)
+    isNew(key) {
+      const fragment = fragmentFromKey(key)
+      return Boolean(fragment && (fragment.kind === "skip" || counts[fragment.kind] === 0))
     },
-    onIntroOpen(listener) {
-      openListeners.push(listener)
+    setStage(next) {
+      stage = next
+      const at = STAGES.indexOf(next)
+      hud.querySelectorAll<HTMLElement>("[data-stage]").forEach((el, i) => {
+        el.classList.toggle("is-done", i < at)
+        if (i === at) el.setAttribute("aria-current", "step")
+        else el.removeAttribute("aria-current")
+      })
+      hud.dataset.at = next
+      if (next === "open") showAddress(copy.waiting, ADDRESS, copy.stageHint.open)
+      if (next === "follow") {
+        hud.querySelectorAll("[data-row]").forEach((row) => row.classList.remove("is-active"))
+        showAddress(copy.nextPage, queue[0] ?? ADDRESS, copy.stageHint.follow)
+      }
+      liveEl.textContent = copy.stageHint[next]
+      syncPlay()
     },
-    onIntroClose(listener) {
-      closeListeners.push(listener)
+    setPlaying(next) {
+      playing = next
+      syncPlay()
     },
-    onPlayToggle(listener) {
-      playListeners.push(listener)
+    setSpeed(value) {
+      speed.textContent = `${value}×`
+      speed.setAttribute("aria-label", copy.speed(value))
+      speed.title = copy.speed(value)
+    },
+    openFinale() {
+      finale.open({ read: [...read.values()], queue })
     },
     destroy() {
-      how.removeEventListener("click", onHow)
-      play.removeEventListener("click", onPlay)
-      intro.removeEventListener("click", onIntroClick)
-      intro.removeEventListener("keydown", onIntroKey)
-      how.remove()
-      play.remove()
-      hud.remove()
-      intro.remove()
-      hudResize.disconnect()
+      app?.removeEventListener("click", onPageClick)
       window.removeEventListener("resize", padPage)
-      document.body.classList.remove("guide-intro-open")
-      syncPagePad()
+      hudResize.disconnect()
+      for (const node of [how, hud, play, speed]) node.remove()
+      intro.destroy()
+      finale.destroy()
     },
   }
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
+function button(className: string, html: string, label: string): HTMLButtonElement {
+  const el = document.createElement("button")
+  el.type = "button"
+  el.className = className
+  el.innerHTML = html
+  el.setAttribute("aria-label", label)
+  return el
+}
+
+function addToQueue(list: HTMLElement, address: string): void {
+  list.querySelector(".is-empty")?.remove()
+  const item = document.createElement("li")
+  item.textContent = address
+  list.append(item)
+}
+
+/** One small dot travels from a new link to the list, so the list visibly comes from the page. */
+function sendToQueue(from: HTMLElement | null, to: HTMLElement): void {
+  if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  const a = from.getBoundingClientRect()
+  const b = to.getBoundingClientRect()
+  const dot = document.createElement("span")
+  dot.className = "guide-courier"
+  document.body.append(dot)
+  const at = (x: number, y: number) => `translate(${x}px, ${y}px)`
+  const flight = dot.animate(
+    [
+      { transform: at(a.left + a.width / 2, a.top + a.height / 2), opacity: 1 },
+      { transform: at(b.left + 4, b.top + b.height / 2), opacity: 1, offset: 0.9 },
+      { transform: at(b.left + 4, b.top + b.height / 2), opacity: 0 },
+    ],
+    { duration: 850, easing: "cubic-bezier(0.45, 0, 0.2, 1)" },
+  )
+  flight.onfinish = () => dot.remove()
+  flight.oncancel = () => dot.remove()
 }

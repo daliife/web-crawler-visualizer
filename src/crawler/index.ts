@@ -1,21 +1,34 @@
-import { advanceAim, createAimState, settleAim } from "./aim"
-import { BODY_EASE_TAU_MS, STOP_KEY, VISION_HALF_ANGLE, inVisionCone } from "./config"
+import { activeKey, advanceAim, createAimState, settleAim } from "./aim"
+import {
+  AIM_DWELL_MS,
+  AIM_HOLD_MS,
+  BODY_EASE_TAU_MS,
+  FIRST_DWELL_MS,
+  FIRST_HOLD_MS,
+  STOP_KEY,
+  VISION_HALF_ANGLE,
+  inVisionCone,
+} from "./config"
 import { FACE_DOWN } from "./limb"
 import { measure } from "./measure"
 import { createScene, drawAim, drawLegs, hideAim, markScanned, setReading } from "./scene"
 import { applySpiderTheme } from "./theme-colors"
 import { onThemeChange } from "../theme"
-import { overlayBottom, overlayTop } from "../viewport"
+import { overlayBottom } from "../viewport"
 import { resetGait, syncLegs } from "./track"
 
 export type CrawlerOptions = {
   paused?: boolean
+  speed?: number
+  /** Pieces worth slowing down for. */
+  isNew?: (key: string) => boolean
   onAim?: (key: string | null) => void
   onKeep?: (key: string) => void
 }
 
 export type CrawlerHandle = {
   setPaused: (paused: boolean) => void
+  setSpeed: (speed: number) => void
 }
 
 export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
@@ -37,7 +50,7 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
   let bodyY = cy0
   let perchX = cx0
   let perchY = cy0
-  let heading = FACE_DOWN
+  let heading = start.heading
   let vx = 0
   let vy = 0
   let lastPageX = bodyX + window.scrollX
@@ -54,6 +67,7 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
   let queued = false
   let alive = true
   let paused = Boolean(options.paused)
+  let speed = options.speed ?? 1
   let last = performance.now()
   let lastAimKey: string | null = null
   const reported = new Set<string>()
@@ -61,7 +75,8 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
   const frame = (now: number) => {
     queued = false
     if (!alive) return
-    const dt = Math.min(50, now - last)
+    const elapsed = Math.min(50, now - last)
+    const dt = elapsed * speed
     last = now
 
     try {
@@ -70,7 +85,7 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
       const pool = measure(bodyX, bodyY)
       if (paused) aim.lastScroll = window.scrollY
       const aiming = paused ? false : advanceAim(aim, pool, bodyX, bodyY)
-      let lookingKey = aiming && aim.key !== null && !aim.gazed.has(aim.key) ? aim.key : null
+      let lookingKey = aiming ? activeKey(aim) : null
       let lookingTarget = lookingKey ? pool.find((target) => target.key === lookingKey) : undefined
       if (lookingKey !== lastAimKey) {
         lastAimKey = lookingKey
@@ -112,8 +127,21 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
         dt,
         reduce,
       )
-      if (!paused) settleAim(aim, pool, bodyX, bodyY, heading, dt, reduce)
-      lookingKey = !paused && aim.key !== null && !aim.gazed.has(aim.key) ? aim.key : null
+      if (!paused) {
+        const fresh = Boolean(aim.key && aim.hold <= 0 && !aim.gazed.has(aim.key) && options.isNew?.(aim.key))
+        settleAim(
+          aim,
+          pool,
+          bodyX,
+          bodyY,
+          heading,
+          dt,
+          fresh ? FIRST_DWELL_MS : AIM_DWELL_MS,
+          fresh ? FIRST_HOLD_MS : AIM_HOLD_MS,
+        )
+      }
+      lookingKey = paused ? null : activeKey(aim)
+      const resting = aim.hold > 0
       lookingTarget = lookingKey ? pool.find((target) => target.key === lookingKey) : undefined
       const facing = Boolean(
         lookingTarget && inVisionCone(bodyX, bodyY, heading, lookingTarget.anchorX, lookingTarget.anchorY),
@@ -136,8 +164,8 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
         `translate(${Math.round(bodyX)} ${Math.round(bodyY)}) rotate(${degrees.toFixed(1)})`,
       )
 
-      setReading(scene, Boolean(lookingKey), showAim)
-      if (showAim) drawAim(scene, bodyX, bodyY, heading, aim.x, aim.y, aim.key)
+      setReading(scene, Boolean(lookingKey), showAim && !resting)
+      if (showAim) drawAim(scene, bodyX, bodyY, heading, aim.x, aim.y, resting ? null : aim.key)
       else hideAim(scene)
       drawLegs(scene.slots, bodyX, bodyY, heading)
       markScanned(aim.gazed)
@@ -173,7 +201,7 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
     scene.boxes.remove()
     scene.svg.remove()
     document.querySelectorAll("[data-scan]").forEach((node) => {
-      node.classList.remove("is-held", "is-gazing")
+      node.classList.remove("is-held", "is-skipped", "is-gazing", "is-inspected")
     })
   }
 
@@ -184,6 +212,9 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
       paused = next
       if (!paused) aim.lastScroll = window.scrollY
       requestFrame()
+    },
+    setSpeed(next: number) {
+      speed = next
     },
   }
 }
@@ -196,6 +227,8 @@ const TURN_TAU_MS = 280
 /** rad per ms */
 const TURN_MAX = 0.0024
 const READ_ABOVE = 108
+/** Highest the body goes, so its legs stay on screen. */
+const MIN_Y = 72
 /** Keep the park until the line is behind the face, or too far ahead to read calmly. */
 const GAP_MIN = 48
 const GAP_MAX = 420
@@ -203,60 +236,41 @@ const GAP_MAX = 420
 const LATERAL_DEADZONE = 78
 const LINE_CHANGE = 22
 
-/**
- * Park above the first visible piece, facing down, so the visit can start
- * without a walk or a turn.
- */
-function startPerch(): { x: number; y: number } {
-  const minX = 48
-  const maxX = startMaxX()
-  const minY = Math.max(72, overlayTop() + 28)
-  const maxY = Math.max(minY, overlayBottom() - 56)
-  const first = firstVisibleScan()
-  const desktop = window.innerWidth >= 1101
-  const infobox = desktop ? document.querySelector(".infobox") : null
-  const box = infobox instanceof HTMLElement ? infobox.getBoundingClientRect() : null
-  let x = window.innerWidth / 2
-  const page = document.querySelector(".page")
-  const pageBox = page instanceof HTMLElement ? page.getBoundingClientRect() : null
-  const stacked = Boolean(infobox instanceof HTMLElement && getComputedStyle(infobox).float === "none")
-  if (first) {
-    x = laneX(first.x)
-  } else if (desktop && stacked && pageBox && pageBox.left >= 180) {
-    x = pageBox.left - 86
-  } else if (desktop && box) {
-    x = box.left + box.width / 2
-  }
-  x = Math.max(minX, Math.min(maxX, x))
-  if (!first) {
-    return {
-      x,
-      y: Math.max(minY, Math.min(maxY, window.innerHeight / 2)),
-    }
-  }
+/** Distance from the article's edge to the body, over the contents column. */
+const SIDE_PERCH = 92
 
-  let y = first.y - READ_ABOVE
-  if (desktop && box && !stacked) y = Math.min(y, box.top - 118)
-  if (desktop && stacked) {
-    const dx = Math.abs(first.x - x)
-    const minDy = dx / Math.tan(VISION_HALF_ANGLE - 0.12)
-    y = Math.min(y, first.y - Math.max(READ_ABOVE, minDy))
+/**
+ * On desktop, wait beside the article and already facing its first piece, so the title stays readable.
+ * On smaller screens there is no room beside it, so park above that piece.
+ */
+function startPerch(): { x: number; y: number; heading: number } {
+  const first = firstVisibleScan()
+  const maxX = startMaxX()
+  const maxY = Math.max(MIN_Y, overlayBottom() - 56)
+  if (!first) return { x: Math.min(maxX, window.innerWidth / 2), y: Math.min(maxY, window.innerHeight / 2), heading: FACE_DOWN }
+
+  const page = document.querySelector(".page")?.getBoundingClientRect()
+  let x: number
+  let y: number
+  if (page && window.innerWidth >= 1101) {
+    x = Math.max(48, page.left - SIDE_PERCH)
+    y = Math.min(maxY, first.y + 48)
+  } else {
+    y = Math.max(MIN_Y, Math.min(maxY, first.y - READ_ABOVE))
+    const reach = Math.max(GAP_MIN, first.y - y) * Math.tan(VISION_HALF_ANGLE - 0.12)
+    x = Math.max(48, Math.min(maxX, Math.max(first.x - reach, Math.min(first.x + reach, laneX(first.x)))))
   }
-  y = Math.max(minY, Math.min(maxY, y))
-  const ahead = Math.max(GAP_MIN, first.y - y)
-  const reach = ahead * Math.tan(VISION_HALF_ANGLE - 0.12)
-  if (first.x > x + reach) x = Math.min(maxX, first.x - reach)
-  if (first.x < x - reach) x = Math.max(minX, first.x + reach)
-  return { x, y }
+  const heading = inVisionCone(x, y, FACE_DOWN, first.x, first.y) ? FACE_DOWN : Math.atan2(first.y - y, first.x - x)
+  return { x, y, heading }
 }
 
-/** Keep the desktop perch on the article, left of the floating panels. */
+/** Keep the desktop perch on the article, left of the floating panel. */
 function startMaxX(): number {
   const fallback = window.innerWidth - 48
   if (window.innerWidth < 1101) return fallback
-  const hud = document.querySelector(".guide-hud")
-  if (!(hud instanceof HTMLElement)) return fallback
-  return Math.max(48, Math.min(fallback, hud.getBoundingClientRect().left - 56))
+  const panel = document.querySelector(".demo-chrome")
+  if (!panel) return fallback
+  return Math.max(48, Math.min(fallback, panel.getBoundingClientRect().left - 56))
 }
 
 function firstVisibleScan(): { x: number; y: number } | null {
@@ -267,7 +281,7 @@ function firstVisibleScan(): { x: number; y: number } | null {
     for (const rect of el.getClientRects()) {
       if (rect.width < 2 || rect.height < 2) continue
       const visibleW = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
-      const visibleH = Math.min(rect.bottom, overlayBottom()) - Math.max(rect.top, overlayTop())
+      const visibleH = Math.min(rect.bottom, overlayBottom()) - Math.max(rect.top, 0)
       if (visibleW < rect.width * 0.55 || visibleH < rect.height * 0.55) continue
       return {
         x: rect.left + rect.width / 2,
@@ -290,12 +304,13 @@ function bodyDestination(
   scrollDir: number,
 ): { x: number; y: number } {
   const gap = scrollDir < 0 ? perchY - target.anchorY : target.anchorY - perchY
-  const minY = Math.max(72, overlayTop() + 28)
-  const maxY = Math.max(minY, overlayBottom() - 56)
-  const onScreen = target.anchorY > overlayTop() + 12 && target.anchorY < overlayBottom() - 12
-  const inBand = onScreen && gap >= GAP_MIN && gap <= GAP_MAX
+  const maxY = Math.max(MIN_Y, overlayBottom() - 56)
+  const onScreen = target.anchorY > 12 && target.anchorY < overlayBottom() - 12
+  // At the top of the page the first pieces sit beside the body, not under it.
+  const beside = window.scrollY < 40 && gap > -72 && Math.abs(target.anchorX - perchX) > 90
+  const inBand = onScreen && (gap >= GAP_MIN || beside) && gap <= GAP_MAX
   const above = scrollDir < 0 ? -READ_ABOVE : READ_ABOVE
-  const y = inBand ? Math.max(minY, Math.min(maxY, perchY)) : Math.max(minY, Math.min(maxY, target.anchorY - above))
+  const y = inBand ? Math.max(MIN_Y, Math.min(maxY, perchY)) : Math.max(MIN_Y, Math.min(maxY, target.anchorY - above))
   const expectedLine = perchY + above
   const sameLine = Math.abs(target.anchorY - expectedLine) < LINE_CHANGE
   const wantX = laneX(target.anchorX)
@@ -314,18 +329,17 @@ function laneX(pieceX: number): number {
   const page = document.querySelector(".page")
   const box = page instanceof HTMLElement ? page.getBoundingClientRect() : null
   if (!box) return Math.max(48, Math.min(startMaxX(), pieceX - 120))
-  const minX = Math.max(48, box.left - 78)
-  const maxX = Math.min(startMaxX(), box.left + 86)
+  const minX = Math.max(48, box.left - SIDE_PERCH)
+  const maxX = Math.min(startMaxX(), box.left + (window.innerWidth >= 1101 ? 10 : 86))
   return Math.max(minX, Math.min(maxX, pieceX - 150))
 }
 
 /** With nothing to read the body stays where it is, inside the viewport. */
 function holdPosition(x: number, y: number): { x: number; y: number } {
-  const minY = Math.max(72, overlayTop() + 28)
-  const maxY = Math.max(minY, overlayBottom() - 56)
+  const maxY = Math.max(MIN_Y, overlayBottom() - 56)
   return {
     x: Math.max(48, Math.min(window.innerWidth - 48, x)),
-    y: Math.max(minY, Math.min(maxY, y)),
+    y: Math.max(MIN_Y, Math.min(maxY, y)),
   }
 }
 
@@ -382,8 +396,8 @@ function turnToward(
   if (lookX !== null && lookY !== null) {
     const restSees = inVisionCone(bodyX, bodyY, rest, lookX, lookY)
     const nowSees = inVisionCone(bodyX, bodyY, heading, lookX, lookY)
-    if (restSees) target = rest
-    else if (nowSees) target = heading
+    if (nowSees) target = heading
+    else if (restSees) target = rest
     else target = Math.atan2(lookY - bodyY, lookX - bodyX)
   }
   const delta = angleDelta(heading, target)

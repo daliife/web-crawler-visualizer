@@ -1,15 +1,15 @@
 # Web crawler visualizer
 
-An interactive demo of **how a web crawler sees a page**.
+An interactive demo that explains **what a web crawler is** to someone who has never heard of one. In English, Catalan, and Spanish.
 
-A crawler does not see a finished layout. It sees fragments: links, citations, identifiers, and short text runs. This page is a Wikipedia-style article with those fragments marked up. As you scroll, a spider overlay **looks**, **marks**, and **holds on** to what is still on screen.
+A crawler does three things, over and over: it **opens** a page, **reads** it, and **follows** its links to the next one. The demo plays one such visit on an example article, with a spider as the crawler.
 
 Try it:
 
 - **Live:** [https://daliife.github.io/web-crawler-visualizer/](https://daliife.github.io/web-crawler-visualizer/)
 - **Local:** `npm install` then `npm run dev`, then open `http://127.0.0.1:5173/`
 
-Scroll down, then scroll up. Use **Dark mode** / **Light mode** in the corner.
+Press **Play** to watch the visit, or scroll and the spider reads what you show it. Click any marked piece to see why it was kept or left out.
 
 This is **not** a real crawler. Nothing is fetched. The article is static HTML; the overlay measures DOM boxes (`getClientRects`) and draws SVG on top.
 
@@ -17,18 +17,21 @@ This is **not** a real crawler. Nothing is fetched. The article is static HTML; 
 
 | On screen | Meaning |
 | --- | --- |
-| **Body** | The “reader” sitting in the viewport. It leans toward what it is scanning; it does not chase the mouse. |
-| **Long gaze ray** | “I am analyzing this fragment.” The ray prefers a tag a fair distance away, not always the next word. |
-| **Highlighter bars** | Fragments already “read.” They stay marked while they remain visible. |
-| **Eight legs** | Connections from the body to nearby marked fragments. The gaze line is not a ninth leg. |
-
-Scrolling **down** looks further through unread fragments. Scrolling **up** looks back at fragments the long ray skipped. Already-read tags are not unmarked: that is the index.
+| **The page** | A made-up wiki, *Aranea*, laid out like Wikipedia. |
+| **The green panel** | The piece being read, what the crawler has collected, and the controls. |
+| **Intro** | What a crawler is, in three illustrated steps. |
+| **Open / Read / Follow** | Where the visit is right now. A small spider walks the line as pieces are read. |
+| **Cyan beam** | The piece being read. The panel shows the same piece, the decision, and the reason. |
+| **Solid marks** | Kept. Green for words, yellow for names and codes, purple for sources, blue for links. |
+| **Dashed and struck through** | Left out: the menu, the cookie notice, the ad. |
+| **Pages to visit next** | New links, in the order they were found. |
+| **Ending** | The next page in the list, and a small search over what was kept. |
 
 ## What this is not
 
 - Not a URL loader, proxy, or embeddable script for other sites.
 - Not a parser of live HTML from the network.
-- Not Wikipedia content or branding. The article is original prose written for the demo.
+- Not Wikipedia. The layout follows its look so the page feels familiar, but the name, logo, and text are original.
 
 v1 is **one hosted example page**.
 
@@ -58,9 +61,13 @@ One-time on the GitHub repo: **Settings → Pages → Build and deployment → S
 
 | Path | Role |
 | --- | --- |
-| `src/article/` | Sample article (sections, references, markup helpers) |
-| `src/crawler/` | Overlay: measure, aim, legs, gait, glitch highlights |
+| `src/main.ts` | The visit: open, read, follow, replay |
+| `src/article/` | Example article in three languages, markup helpers |
+| `src/crawler/` | Spider overlay: measure, aim, legs, marks |
 | `src/crawler/config.ts` | Timing, reach, leg lengths |
+| `src/guide/` | Intro, panels, playback, ending |
+| `src/i18n/` | Interface copy and language switch |
+| `src/style.css`, `src/hud.css` | The page and spider; the panels and dialogs |
 | `src/theme.ts` | Light / dark toggle |
 | `docs/PROJECT_CONTEXT.md` | Visual brief and file map for changing the spider |
 | `docs/reference/web-crawler-reference.mp4` | Motion reference (~17 s) |
@@ -69,7 +76,7 @@ The overlay is plain TypeScript, DOM, and SVG (Vite 6). There is no React.
 
 ## Accessibility
 
-If the OS asks for reduced motion (`prefers-reduced-motion: reduce`), legs and the gaze tip **snap** instead of easing.
+If the OS asks for reduced motion (`prefers-reduced-motion: reduce`), legs, beam, and scrolling **snap** instead of easing. The reading pace stays the same.
 
 ## Changing the spider
 

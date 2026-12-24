@@ -4,8 +4,8 @@
   "description": "A visual demo of how a web crawler reads a page, keeps useful pieces, and skips the rest.",
   "start_url": ".",
   "display": "browser",
-  "background_color": "#f8f9fa",
-  "theme_color": "#0a701c",
+  "background_color": "#113d2a",
+  "theme_color": "#113d2a",
   "icons": [
     {
       "src": "icon-192.png",

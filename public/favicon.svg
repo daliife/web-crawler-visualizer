@@ -1,15 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Web crawler visualizer">
-  <rect width="32" height="32" rx="4" fill="#041008"/>
-  <g fill="none" stroke="#48ff6c" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12.2 13.2 7.4 8.6 4.6 9.4"/>
-    <path d="M12 15.4 6.2 14.2 3.8 16.2"/>
-    <path d="M12.1 17.8 6.4 20.2 4.2 23.4"/>
-    <path d="M12.6 19.6 8.8 24.6 6.6 27.2"/>
-    <path d="M19.8 13.2 24.6 8.6 27.4 9.4"/>
-    <path d="M20 15.4 25.8 14.2 28.2 16.2"/>
-    <path d="M19.9 17.8 25.6 20.2 27.8 23.4"/>
-    <path d="M19.4 19.6 23.2 24.6 25.4 27.2"/>
-  </g>
-  <rect x="12.1" y="8.2" width="7.8" height="15.6" rx="1.1" fill="#041008" stroke="#c6ffd2" stroke-width="1.5"/>
-  <rect x="14.7" y="19.4" width="2.6" height="2.6" fill="#48e6ff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="6" fill="#113d2a"/>
+  <path fill="none" stroke="#a6f0b0" stroke-width="2" d="M13 11 8 8V3M13 14 5 12V7M13 18 5 20V25M13 21 8 24V29M19 11 24 8V3M19 14 27 12V7M19 18 27 20V25M19 21 24 24V29"/>
+  <rect x="11" y="8" width="10" height="16" rx="1" fill="#a6f0b0"/>
+  <rect x="14" y="18" width="4" height="4" fill="#113d2a"/>
 </svg>

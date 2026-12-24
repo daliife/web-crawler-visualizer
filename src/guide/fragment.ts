@@ -1,32 +1,35 @@
-export type FragmentKind = "link" | "citation" | "identifier" | "phrase"
+export type FragmentKind = "link" | "citation" | "identifier" | "phrase" | "skip"
+export type SkipReason = "menu" | "cookie" | "ad"
 
 export type Fragment = {
   key: string
   text: string
   kind: FragmentKind
-  href: string | null
+  /** Address a link adds to the queue, such as `/links`. */
+  address: string | null
+  skip: SkipReason | null
 }
 
-const KINDS = new Set<FragmentKind>(["link", "citation", "identifier", "phrase"])
+const KINDS = new Set<string>(["link", "citation", "identifier", "phrase", "skip"])
+const SKIPS = new Set<string>(["menu", "cookie", "ad"])
+
+export function elementFromKey(key: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-scan-key="${CSS.escape(key)}"]`)
+}
 
 export function fragmentFromKey(key: string): Fragment | null {
-  const el = document.querySelector<HTMLElement>(`[data-scan-key="${CSS.escape(key)}"]`)
+  const el = elementFromKey(key)
   if (!el) return null
   const text = (el.textContent ?? "").replace(/\s+/g, " ").trim()
   if (!text) return null
+  const kind = el.dataset.scanKind ?? ""
+  const skip = el.dataset.skip ?? ""
+  const href = el instanceof HTMLAnchorElement ? el.getAttribute("href") : null
   return {
     key,
     text,
-    kind: kindOf(el),
-    href: el instanceof HTMLAnchorElement ? el.getAttribute("href") : null,
+    kind: KINDS.has(kind) ? (kind as FragmentKind) : "phrase",
+    address: href ? `/${href.replace(/^#/, "")}` : null,
+    skip: SKIPS.has(skip) ? (skip as SkipReason) : null,
   }
-}
-
-function kindOf(el: HTMLElement): FragmentKind {
-  const raw = el.dataset.scanKind
-  if (raw && KINDS.has(raw as FragmentKind)) return raw as FragmentKind
-  if (el instanceof HTMLAnchorElement) return "link"
-  if (el.classList.contains("cite")) return "citation"
-  if (el.tagName === "CODE") return "identifier"
-  return "phrase"
 }

@@ -11,6 +11,6 @@ export const ICON_PAUSE = svg(
   '<rect x="7" y="6" width="3.5" height="12" rx="0.6" fill="currentColor" stroke="none"/><rect x="13.5" y="6" width="3.5" height="12" rx="0.6" fill="currentColor" stroke="none"/>',
 )
 
-export const ICON_LANG = svg(
-  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>',
-)
+export const ICON_SEARCH = svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>')
+
+export const ICON_REPLAY = svg('<path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13.5"/>')

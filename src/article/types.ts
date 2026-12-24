@@ -4,6 +4,28 @@ export type Section = {
   body: string
 }
 
+/** Everything around the article that makes it look like a wiki. */
+export type WikiCopy = {
+  tagline: string
+  searchHint: string
+  search: string
+  account: [string, string]
+  languages: string
+  tabs: [string, string]
+  views: [string, string, string]
+  from: string
+  top: string
+  edit: string
+  cookieOk: string
+  adLabel: string
+  adText: string
+  figure: { web: string; list: string; index: string; page: string; words: string; links: string }
+  figureCaption: string
+  categoriesLabel: string
+  categories: string[]
+  footer: string[]
+}
+
 export type ArticleCopy = {
   hatnote: string
   title: string
@@ -23,13 +45,11 @@ export type ArticleCopy = {
   skipsCookies: string
   exampleLabel: string
   exampleValue: string
-  lede: string
+  /** Opening, bold name, joining words, bold second name, rest. */
+  lede: [string, string, string, string, string]
+  wiki: WikiCopy
   toc: string
-  skipHeading: string
-  skipNav: [string, string, string]
-  skipCookie: string
-  skipScript: string
-  skipExplain: string
+  cookie: string
   recapTitle: string
   recapIdle: string
   recapSkip: string

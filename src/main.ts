@@ -1,11 +1,11 @@
 import "./style.css"
-import { articleHtml } from "./article/index"
+import "./hud.css"
+import { articleHtml, trackSection } from "./article/index"
 import { startCrawler, type CrawlerHandle } from "./crawler/index"
 import { mountGuide, type Guide } from "./guide/index"
 import { mountPlayback, type Playback } from "./guide/playback"
 import { getLocale, initLocale, localeList, onLocaleChange, setLocale, type Locale } from "./i18n/locale"
-import { ui } from "./i18n/ui"
-import { ICON_LANG } from "./guide/icons"
+import { ui, type Stage } from "./i18n/ui"
 import { syncDocumentMeta } from "./meta"
 import { initTheme, mountThemeToggle, refreshThemeToggle } from "./theme"
 
@@ -21,45 +21,110 @@ const app = document.querySelector("#app")
 if (!app) throw new Error("Missing #app")
 const root = app
 
+/** The address gets a moment on its own before the reading starts. */
+const OPEN_MS = 1800
+const FINALE_DELAY_MS = 1600
+const SPEEDS = [1, 2]
+
 let guide: Guide | null = null
 let crawler: CrawlerHandle | null = null
 let playback: Playback | null = null
+let stage: Stage = "open"
+let speed = 1
+let stageTimer = 0
+let resumeAfterIntro = true
 
+/** One visit, from the address to the next page. Also used to replay it and to switch language. */
 function boot(): void {
+  window.clearTimeout(stageTimer)
   guide?.destroy()
   playback?.destroy()
+  crawler = null
+  playback = null
+  resumeAfterIntro = true
   syncDocumentMeta()
   window.scrollTo(0, 0)
   root.innerHTML = articleHtml()
-  guide = mountGuide()
+  guide = mountGuide({
+    onIntroOpen() {
+      if (playback) resumeAfterIntro = stage === "open" || playback.playing
+      window.clearTimeout(stageTimer)
+      playback?.setPlaying(false)
+    },
+    onIntroClose() {
+      if (!resumeAfterIntro) return
+      if (stage === "open") openPage()
+      else if (stage === "read") playback?.setPlaying(true)
+    },
+    onPlayToggle() {
+      if (stage === "follow") boot()
+      else if (stage === "open") readPage()
+      else playback?.toggle()
+    },
+    onSpeed() {
+      speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1
+      guide?.setSpeed(speed)
+      crawler?.setSpeed(speed)
+      playback?.setSpeed(speed)
+    },
+    onInspect() {
+      if (stage === "open") readPage()
+      playback?.setPlaying(false)
+    },
+    onReplay: boot,
+  })
+  syncChrome()
   crawler = startCrawler({
-    paused: guide.introOpen,
+    paused: true,
+    speed,
+    isNew: (key) => guide?.isNew(key) ?? false,
     onAim: (key) => guide?.setAim(key),
-    onKeep: (key) => guide?.addKeep(key),
+    onKeep(key) {
+      guide?.addKeep(key)
+      if (guide?.allRead) finishPage()
+    },
   })
   playback = mountPlayback({
     paused: true,
-    onChange: (playing) => {
+    speed,
+    onChange(playing, byScroll) {
       guide?.setPlaying(playing)
-      crawler?.setPaused(!playing)
+      // Scrolling hands over the page, not the reading: the spider follows what is shown.
+      crawler?.setPaused(!playing && !byScroll)
     },
+    onDone: finishPage,
   })
-  guide.onIntroOpen(() => {
-    crawler?.setPaused(true)
-    playback?.setPlaying(false)
-  })
-  guide.onIntroClose(() => {
-    crawler?.setPaused(false)
-    playback?.setPlaying(true)
-  })
-  guide.onPlayToggle(() => playback?.toggle())
-  if (!guide.introOpen) {
-    crawler.setPaused(false)
-    playback.setPlaying(true)
-  }
+  guide.setSpeed(speed)
+  setStage("open")
+  if (!guide.introOpen) openPage()
   refreshThemeToggle()
   syncLocaleButtons()
-  syncChrome()
+}
+
+function setStage(next: Stage): void {
+  stage = next
+  document.body.classList.toggle("is-opening", next === "open")
+  guide?.setStage(next)
+}
+
+function openPage(): void {
+  window.clearTimeout(stageTimer)
+  stageTimer = window.setTimeout(readPage, OPEN_MS / speed)
+}
+
+function readPage(): void {
+  window.clearTimeout(stageTimer)
+  setStage("read")
+  playback?.setPlaying(true)
+}
+
+function finishPage(): void {
+  if (stage !== "read") return
+  setStage("follow")
+  stageTimer = window.setTimeout(() => {
+    playback?.setPlaying(false)
+    guide?.openFinale()
+  }, FINALE_DELAY_MS)
 }
 
 function mountLocaleSwitch(): void {
@@ -67,10 +132,6 @@ function mountLocaleSwitch(): void {
   const group = document.createElement("div")
   group.className = "lang-switch"
   group.setAttribute("role", "group")
-  const langIcon = document.createElement("span")
-  langIcon.className = "lang-switch__icon"
-  langIcon.innerHTML = ICON_LANG
-  group.append(langIcon)
   for (const locale of localeList()) {
     const button = document.createElement("button")
     button.type = "button"
@@ -86,18 +147,20 @@ function mountLocaleSwitch(): void {
 function mountChrome(): void {
   if (document.querySelector(".demo-chrome")) return
   const bar = document.createElement("div")
-  bar.className = "demo-chrome"
+  bar.className = "demo-chrome board"
   document.body.append(bar)
 }
 
 function syncChrome(): void {
   const bar = document.querySelector(".demo-chrome")
+  const hud = document.querySelector(".guide-hud")
   const how = document.querySelector(".guide-how")
   const play = document.querySelector(".guide-play")
+  const speedButton = document.querySelector(".guide-speed")
   const lang = document.querySelector(".lang-switch")
   const theme = document.querySelector(".theme-toggle")
-  if (!bar || !how || !play || !lang || !theme) return
-  bar.append(how, play, lang, theme)
+  if (!bar || !hud || !how || !play || !speedButton || !lang || !theme) return
+  bar.append(lang, theme, how, hud, play, speedButton)
 }
 
 function syncLocaleButtons(): void {
@@ -111,6 +174,8 @@ function syncLocaleButtons(): void {
     button.classList.toggle("is-active", active)
   })
 }
+
+window.addEventListener("scroll", trackSection, { passive: true })
 
 onLocaleChange((_locale: Locale) => {
   boot()

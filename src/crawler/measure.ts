@@ -1,4 +1,4 @@
-import { overlayBottom, overlayTop } from "../viewport"
+import { overlayBottom } from "../viewport"
 import { visionRange } from "./config"
 import type { Box, Target } from "./types"
 
@@ -32,7 +32,6 @@ export function measure(cx: number, cy: number): Target[] {
 function closestBox(el: Element, cx: number, cy: number): Box | null {
   const rects = el.getClientRects()
   const vw = window.innerWidth
-  const viewTop = overlayTop()
   const viewBottom = overlayBottom()
   let best: Box | null = null
   let bestDist = Infinity
@@ -40,7 +39,7 @@ function closestBox(el: Element, cx: number, cy: number): Box | null {
   for (const r of rects) {
     if (r.width < 2 || r.height < 2) continue
     const left = Math.max(r.left, 0)
-    const top = Math.max(r.top, viewTop)
+    const top = Math.max(r.top, 0)
     const right = Math.min(r.right, vw)
     const bottom = Math.min(r.bottom, viewBottom)
     const visibleW = right - left

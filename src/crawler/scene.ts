@@ -197,13 +197,10 @@ export function hideAim(scene: Scene): void {
 export function markScanned(gazed: Set<string>): void {
   document.querySelectorAll<HTMLElement>("[data-scan]").forEach((el) => {
     const key = el.dataset.scanKey
-    if (key && gazed.has(key)) {
-      el.classList.add("is-held")
-      return
-    }
-    if (el.classList.contains("is-held")) {
-      el.classList.remove("is-held")
-    }
+    const read = Boolean(key && gazed.has(key))
+    const out = el.dataset.scanKind === "skip"
+    el.classList.toggle("is-held", read && !out)
+    el.classList.toggle("is-skipped", read && out)
   })
 }
 
