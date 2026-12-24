@@ -19,3 +19,16 @@ export function overlayBottom(): number {
   if (!hud || hud.top < 80) return window.innerHeight
   return hud.top
 }
+
+/** Keep the article end above the stacked panels on smaller screens. */
+export function syncPagePad(): void {
+  const page = document.querySelector(".page")
+  if (!(page instanceof HTMLElement)) return
+  if (window.innerWidth >= DESKTOP_MIN) {
+    page.style.paddingBottom = ""
+    return
+  }
+  const hud = rectOf(".guide-hud")
+  const pad = hud ? Math.ceil(window.innerHeight - hud.top + 18) : 160
+  page.style.paddingBottom = `${pad}px`
+}

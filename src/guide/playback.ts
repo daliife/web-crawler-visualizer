@@ -21,8 +21,13 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
   let playing = !options.paused
   let alive = true
   let programmaticUntil = 0
+  let quietUntil = 0
   let timer = 0
   let scrollFrame = 0
+
+  const hush = (ms: number) => {
+    quietUntil = Math.max(quietUntil, performance.now() + ms)
+  }
 
   const emit = () => options.onChange?.(playing)
 
@@ -132,7 +137,8 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     }
   }
   const onScroll = () => {
-    if (performance.now() >= programmaticUntil) pauseForUser()
+    if (performance.now() < quietUntil || performance.now() < programmaticUntil) return
+    pauseForUser()
   }
 
   window.addEventListener("wheel", onWheel, { passive: true })
@@ -141,7 +147,10 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
   window.addEventListener("scroll", onScroll, { passive: true })
 
   emit()
-  if (playing) tick()
+  if (playing) {
+    hush(800)
+    tick()
+  }
 
   return {
     get playing() {
@@ -150,7 +159,10 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     setPlaying(next: boolean) {
       playing = next
       emit()
-      if (playing) tick()
+      if (playing) {
+        hush(800)
+        tick()
+      }
       else {
         window.clearTimeout(timer)
         stopScroll()

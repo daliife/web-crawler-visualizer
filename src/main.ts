@@ -9,6 +9,8 @@ import { ICON_LANG } from "./guide/icons"
 import { syncDocumentMeta } from "./meta"
 import { initTheme, mountThemeToggle, refreshThemeToggle } from "./theme"
 
+if ("scrollRestoration" in history) history.scrollRestoration = "manual"
+
 initTheme()
 initLocale()
 mountThemeToggle()
@@ -27,6 +29,7 @@ function boot(): void {
   guide?.destroy()
   playback?.destroy()
   syncDocumentMeta()
+  window.scrollTo(0, 0)
   root.innerHTML = articleHtml()
   guide = mountGuide()
   crawler = startCrawler({

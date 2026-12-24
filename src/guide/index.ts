@@ -1,5 +1,6 @@
 import { getLocale } from "../i18n/locale"
 import { ui } from "../i18n/ui"
+import { syncPagePad } from "../viewport"
 import { fragmentFromKey, type Fragment, type FragmentKind } from "./fragment"
 import { ICON_HELP, ICON_PAUSE, ICON_PLAY } from "./icons"
 
@@ -118,6 +119,11 @@ export function mountGuide(): Guide {
   hud.className = "guide-hud"
   hud.append(legend, panel)
   document.body.append(how, play, hud, intro)
+  const padPage = () => syncPagePad()
+  const hudResize = new ResizeObserver(padPage)
+  hudResize.observe(hud)
+  window.addEventListener("resize", padPage)
+  padPage()
 
   const statusEl = panel.querySelector<HTMLElement>("[data-extract-status]")
   const nowEl = panel.querySelector<HTMLElement>("[data-extract-now]")
@@ -309,7 +315,10 @@ export function mountGuide(): Guide {
       play.remove()
       hud.remove()
       intro.remove()
+      hudResize.disconnect()
+      window.removeEventListener("resize", padPage)
       document.body.classList.remove("guide-intro-open")
+      syncPagePad()
     },
   }
 }
