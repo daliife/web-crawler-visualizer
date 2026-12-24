@@ -957,6 +957,120 @@ body.guide-dialog-open {
   }
 }
 
+/* The smallest phones: keep every button on one row. */
+@media (max-width: 350px) {
+  .demo-chrome {
+    column-gap: 4px;
+  }
+
+  .board .lang-switch button {
+    width: 28px;
+  }
+
+  .board .guide-play {
+    flex-basis: 0;
+    min-width: 0;
+  }
+
+  .guide-play .ui-icon {
+    display: none;
+  }
+}
+
+/* Phone held sideways: the piece on one row, totals as a short list, buttons below. */
+@media (max-width: 1100px) and (max-height: 500px) {
+  .board {
+    --t1: 14px;
+    --t2: 16px;
+    --t3: 20px;
+    --t4: 30px;
+    --key-size: 38px;
+  }
+
+  .demo-chrome {
+    --t3: 20px;
+    --gap: 8px;
+    padding: 10px 20px 10px;
+  }
+
+  .guide-hud {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 36px;
+  }
+
+  .hud-now {
+    display: grid;
+    grid-template-columns: fit-content(60%) minmax(0, 1fr);
+    column-gap: 14px;
+    align-content: start;
+    height: 62px;
+  }
+
+  .hud-now__top {
+    grid-column: 1 / -1;
+  }
+
+  .board .hud-now__text {
+    margin: 4px 0 0;
+    line-height: 29px;
+  }
+
+  .board .hud-now__reason {
+    align-self: center;
+    line-height: 17px;
+  }
+
+  .hud-results {
+    display: block;
+    width: 190px;
+  }
+
+  .hud-kinds,
+  .board .hud-queue {
+    display: none;
+  }
+
+  .board .hud-bin h2 {
+    justify-content: space-between;
+    max-width: none;
+    font-size: var(--t1);
+    font-weight: 400;
+    line-height: 20px;
+  }
+
+  .hud-bin h2 span {
+    max-width: none;
+    color: var(--on-board-soft);
+  }
+
+  .hud-bin h2 strong {
+    order: 0;
+    font-size: var(--t1);
+    line-height: 20px;
+  }
+
+  .guide-dialog {
+    padding: 8px;
+  }
+
+  .guide-dialog__card {
+    --pad: 32px;
+    --gap: 20px;
+    padding-block: 22px 16px;
+  }
+}
+
+/* On small screens a dialog can be taller than the screen, so its buttons stay in view. */
+@media (max-width: 720px), (max-width: 1100px) and (max-height: 500px) {
+  .guide-dialog__actions {
+    position: sticky;
+    bottom: -8px;
+    margin: calc(var(--gap) - 12px) calc(-1 * var(--pad)) -10px;
+    padding: 12px var(--pad) 14px;
+    background: var(--board);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .thread::before,
   .thread-spider {
