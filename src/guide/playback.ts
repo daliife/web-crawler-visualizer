@@ -12,14 +12,17 @@ type PlaybackOptions = {
   onChange?: (playing: boolean) => void
 }
 
-const SCROLL_STEP = 0.42
-const ADVANCE_MS = 700
+const ADVANCE_MS = 860
+const SCROLL_PX_PER_MS = 0.26
+const MIN_SCROLL_MS = 640
+const MAX_SCROLL_MS = 1600
 
 export function mountPlayback(options: PlaybackOptions = {}): Playback {
   let playing = !options.paused
   let alive = true
   let programmaticUntil = 0
   let timer = 0
+  let scrollFrame = 0
 
   const emit = () => options.onChange?.(playing)
 
@@ -39,19 +42,69 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     return false
   }
 
+  const nextUnreadBelow = (): DOMRect | null => {
+    let best: DOMRect | null = null
+    const nodes = document.querySelectorAll<HTMLElement>("[data-scan]")
+    for (const el of nodes) {
+      if (el.classList.contains("is-held")) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width < 2 || rect.height < 2) continue
+      if (rect.top < overlayBottom() - 8) continue
+      if (!best || rect.top < best.top) best = rect
+    }
+    return best
+  }
+
+  const stopScroll = () => {
+    if (scrollFrame) cancelAnimationFrame(scrollFrame)
+    scrollFrame = 0
+  }
+
+  const animateScrollBy = (delta: number) => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const startY = window.scrollY
+    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+    const targetY = Math.max(0, Math.min(maxY, startY + delta))
+    const distance = targetY - startY
+    if (Math.abs(distance) < 2) return
+    if (reduce) {
+      window.scrollTo(0, targetY)
+      return
+    }
+    const duration = Math.min(MAX_SCROLL_MS, Math.max(MIN_SCROLL_MS, Math.abs(distance) / SCROLL_PX_PER_MS))
+    const t0 = performance.now()
+    programmaticUntil = t0 + duration + 180
+    stopScroll()
+    const step = (now: number) => {
+      if (!alive || !playing) {
+        scrollFrame = 0
+        return
+      }
+      const t = Math.min(1, (now - t0) / duration)
+      const ease = t * t * (3 - 2 * t)
+      window.scrollTo(0, startY + distance * ease)
+      if (t < 1) scrollFrame = requestAnimationFrame(step)
+      else scrollFrame = 0
+    }
+    scrollFrame = requestAnimationFrame(step)
+  }
+
   const advance = () => {
-    if (!alive || !playing || document.hidden) return
+    if (!alive || !playing || document.hidden || scrollFrame) return
     if (hasUnreadInView()) return
     if (atBottom()) {
       playing = false
       emit()
       return
     }
-    programmaticUntil = performance.now() + 900
-    window.scrollBy({
-      top: Math.round(window.innerHeight * SCROLL_STEP),
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    })
+    const next = nextUnreadBelow()
+    const viewTop = overlayTop()
+    const viewBottom = overlayBottom()
+    const band = Math.max(160, viewBottom - viewTop)
+    const desired = viewTop + band * 0.36
+    const raw = next ? next.top - desired : band * 0.28
+    const delta = Math.max(48, Math.min(band * 0.34, raw))
+    animateScrollBy(delta)
   }
 
   const tick = () => {
@@ -67,6 +120,7 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
     if (!playing || performance.now() < programmaticUntil) return
     playing = false
     window.clearTimeout(timer)
+    stopScroll()
     emit()
   }
 
@@ -97,7 +151,10 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
       playing = next
       emit()
       if (playing) tick()
-      else window.clearTimeout(timer)
+      else {
+        window.clearTimeout(timer)
+        stopScroll()
+      }
     },
     toggle() {
       this.setPlaying(!playing)
@@ -106,6 +163,7 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
       alive = false
       playing = false
       window.clearTimeout(timer)
+      stopScroll()
       programmaticUntil = 0
       window.removeEventListener("wheel", onWheel)
       window.removeEventListener("touchmove", onTouch)

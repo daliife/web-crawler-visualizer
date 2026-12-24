@@ -199,6 +199,9 @@ const READ_ABOVE = 108
 /** Keep the park until the line is behind the face, or too far ahead to read calmly. */
 const GAP_MIN = 48
 const GAP_MAX = 420
+/** Stay on the same X while a line is swept; shift only when the next line is clearly aside. */
+const LATERAL_DEADZONE = 78
+const LINE_CHANGE = 22
 
 /**
  * Park above the first visible piece, facing down, so the visit can start
@@ -217,12 +220,12 @@ function startPerch(): { x: number; y: number } {
   const page = document.querySelector(".page")
   const pageBox = page instanceof HTMLElement ? page.getBoundingClientRect() : null
   const stacked = Boolean(infobox instanceof HTMLElement && getComputedStyle(infobox).float === "none")
-  if (desktop && stacked && pageBox && pageBox.left >= 180) {
+  if (first) {
+    x = laneX(first.x)
+  } else if (desktop && stacked && pageBox && pageBox.left >= 180) {
     x = pageBox.left - 86
   } else if (desktop && box) {
     x = box.left + box.width / 2
-  } else if (desktop && first) {
-    x = first.x
   }
   x = Math.max(minX, Math.min(maxX, x))
   if (!first) {
@@ -293,8 +296,27 @@ function bodyDestination(
   const inBand = onScreen && gap >= GAP_MIN && gap <= GAP_MAX
   const above = scrollDir < 0 ? -READ_ABOVE : READ_ABOVE
   const y = inBand ? Math.max(minY, Math.min(maxY, perchY)) : Math.max(minY, Math.min(maxY, target.anchorY - above))
-  const x = Math.max(48, Math.min(window.innerWidth - 48, perchX))
+  const expectedLine = perchY + above
+  const sameLine = Math.abs(target.anchorY - expectedLine) < LINE_CHANGE
+  const wantX = laneX(target.anchorX)
+  const x =
+    sameLine || Math.abs(wantX - perchX) < LATERAL_DEADZONE
+      ? Math.max(48, Math.min(startMaxX(), perchX))
+      : wantX
   return { x, y }
+}
+
+/**
+ * Follow the piece sideways, but stay on the left edge of the article
+ * so the body does not sit on the sentence it is reading.
+ */
+function laneX(pieceX: number): number {
+  const page = document.querySelector(".page")
+  const box = page instanceof HTMLElement ? page.getBoundingClientRect() : null
+  if (!box) return Math.max(48, Math.min(startMaxX(), pieceX - 120))
+  const minX = Math.max(48, box.left - 78)
+  const maxX = Math.min(startMaxX(), box.left + 86)
+  return Math.max(minX, Math.min(maxX, pieceX - 150))
 }
 
 /** With nothing to read the body stays where it is, inside the viewport. */
