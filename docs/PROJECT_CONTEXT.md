@@ -19,6 +19,10 @@ Where the notes below differ from the current look (green spider, thin cyan beam
 - A piece has the same highlighter color on the page and on the board. That is the color key, so there is no legend.
 - Sort with size and space, not boxes. Avoid cards in a row, pills, and icon tiles. If something new goes on the board, something else should leave.
 
+## Large screens only
+
+The demo needs the page and the panel side by side. Below the width in `src/viewport.ts`, `src/main.ts` shows a message (`.big-screen`) and nothing else runs. There are no phone or tablet layouts to maintain.
+
 ## Reference video
 
 | | |

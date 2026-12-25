@@ -1,10 +1,9 @@
 import { getLocale } from "../i18n/locale"
 import { ui, type Stage } from "../i18n/ui"
-import { syncPagePad } from "../viewport"
 import { createDialog } from "./dialog"
 import { createFinale } from "./finale"
 import { elementFromKey, fragmentFromKey, type Fragment, type FragmentKind } from "./fragment"
-import { ICON_HELP, ICON_PAUSE, ICON_PLAY, ICON_REPLAY } from "./icons"
+import { ICON_PAUSE, ICON_PLAY, ICON_REPLAY } from "./icons"
 import { sceneStep, SPIDER_GLYPH } from "./illustrations"
 
 const INTRO_KEY = "crawler-demo-intro-seen"
@@ -52,7 +51,7 @@ export function mountGuide(handlers: GuideHandlers): Guide {
   let lastAim: string | null = null
   let inspected: HTMLElement | null = null
 
-  const how = button("guide-how", `${ICON_HELP}<span>${copy.how}</span>`, copy.how)
+  const how = button("guide-how", copy.how, copy.how)
   const play = button("guide-play", "", copy.play)
   play.title = copy.playHint
   const speed = button("guide-speed", "1×", copy.speed(1))
@@ -125,11 +124,6 @@ export function mountGuide(handlers: GuideHandlers): Guide {
     },
   })
   const finale = createFinale(copy, handlers.onReplay)
-
-  const padPage = () => syncPagePad()
-  const hudResize = new ResizeObserver(padPage)
-  hudResize.observe(hud)
-  window.addEventListener("resize", padPage)
 
   const setCount = (name: string, value: number) => {
     need(`[data-count="${name}"]`).textContent = String(value)
@@ -210,7 +204,6 @@ export function mountGuide(handlers: GuideHandlers): Guide {
 
   render()
   syncPlay()
-  padPage()
   if (localStorage.getItem(INTRO_KEY) !== "1") intro.open()
 
   return {
@@ -284,8 +277,6 @@ export function mountGuide(handlers: GuideHandlers): Guide {
     },
     destroy() {
       app?.removeEventListener("click", onPageClick)
-      window.removeEventListener("resize", padPage)
-      hudResize.disconnect()
       for (const node of [how, hud, play, speed]) node.remove()
       intro.destroy()
       finale.destroy()

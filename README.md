@@ -9,6 +9,8 @@ Try it:
 - **Live:** [https://daliife.github.io/web-crawler-visualizer/](https://daliife.github.io/web-crawler-visualizer/)
 - **Local:** `npm install` then `npm run dev`, then open `http://127.0.0.1:5173/`
 
+It needs a **large screen**: a window at least 1101 px wide. On phones and small tablets it shows a short message instead.
+
 Press **Play** to watch the visit, or scroll and the spider reads what you show it. Click any marked piece to see why it was kept or left out.
 
 This is **not** a real crawler. Nothing is fetched. The article is static HTML; the overlay measures DOM boxes (`getClientRects`) and draws SVG on top.

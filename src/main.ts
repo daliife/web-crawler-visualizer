@@ -3,19 +3,22 @@ import "./hud.css"
 import { articleHtml, trackSection } from "./article/index"
 import { startCrawler, type CrawlerHandle } from "./crawler/index"
 import { mountGuide, type Guide } from "./guide/index"
+import { sceneStep } from "./guide/illustrations"
 import { mountPlayback, type Playback } from "./guide/playback"
-import { getLocale, initLocale, localeList, onLocaleChange, setLocale, type Locale } from "./i18n/locale"
+import { getLocale, initLocale, localeList, onLocaleChange, setLocale } from "./i18n/locale"
 import { ui, type Stage } from "./i18n/ui"
-import { syncDocumentMeta } from "./meta"
-import { initTheme, mountThemeToggle, refreshThemeToggle } from "./theme"
+import { syncDocumentMeta, syncThemeColor } from "./meta"
+import { getTheme, initTheme, mountThemeToggle, refreshThemeToggle } from "./theme"
+import { LARGE_SCREEN } from "./viewport"
 
 if ("scrollRestoration" in history) history.scrollRestoration = "manual"
 
 initTheme()
 initLocale()
-mountThemeToggle()
-mountLocaleSwitch()
-mountChrome()
+const theme = mountThemeToggle()
+const lang = mountLocaleSwitch()
+const bar = mountChrome()
+const large = window.matchMedia(LARGE_SCREEN)
 
 const app = document.querySelector("#app")
 if (!app) throw new Error("Missing #app")
@@ -34,15 +37,45 @@ let speed = 1
 let stageTimer = 0
 let resumeAfterIntro = true
 
-/** One visit, from the address to the next page. Also used to replay it and to switch language. */
-function boot(): void {
+/** The demo on a large screen, a message on a small one. Runs again when the window or the language changes. */
+function start(): void {
+  if (large.matches) boot()
+  else showBigScreenMessage()
+  syncLocaleButtons()
+}
+
+function stop(): void {
   window.clearTimeout(stageTimer)
   guide?.destroy()
   playback?.destroy()
-  crawler = null
+  crawler?.destroy()
+  guide = null
   playback = null
+  crawler = null
+}
+
+function showBigScreenMessage(): void {
+  stop()
+  document.body.classList.remove("is-opening")
+  syncDocumentMeta()
+  syncThemeColor("board")
+  bar.hidden = true
+  const copy = ui(getLocale()).bigScreen
+  root.innerHTML = `
+    <main class="big-screen board">
+      ${sceneStep("read")}
+      <div class="big-screen__text"><h1>${copy.title}</h1><p>${copy.text}</p><p>${copy.hint}</p></div>
+    </main>`
+  root.querySelector(".big-screen__text")?.append(lang)
+}
+
+/** One visit, from the address to the next page. Also used to replay it. */
+function boot(): void {
+  stop()
   resumeAfterIntro = true
   syncDocumentMeta()
+  syncThemeColor(getTheme())
+  bar.hidden = false
   window.scrollTo(0, 0)
   root.innerHTML = articleHtml()
   guide = mountGuide({
@@ -98,7 +131,6 @@ function boot(): void {
   setStage("open")
   if (!guide.introOpen) openPage()
   refreshThemeToggle()
-  syncLocaleButtons()
 }
 
 function setStage(next: Stage): void {
@@ -127,8 +159,7 @@ function finishPage(): void {
   }, FINALE_DELAY_MS)
 }
 
-function mountLocaleSwitch(): void {
-  if (document.querySelector(".lang-switch")) return
+function mountLocaleSwitch(): HTMLElement {
   const group = document.createElement("div")
   group.className = "lang-switch"
   group.setAttribute("role", "group")
@@ -140,35 +171,31 @@ function mountLocaleSwitch(): void {
     button.addEventListener("click", () => setLocale(locale))
     group.append(button)
   }
-  document.body.append(group)
-  syncLocaleButtons()
+  return group
 }
 
-function mountChrome(): void {
-  if (document.querySelector(".demo-chrome")) return
+function mountChrome(): HTMLElement {
   const bar = document.createElement("div")
   bar.className = "demo-chrome board"
+  bar.append(theme)
   document.body.append(bar)
+  return bar
 }
 
 function syncChrome(): void {
-  const bar = document.querySelector(".demo-chrome")
   const hud = document.querySelector(".guide-hud")
   const how = document.querySelector(".guide-how")
   const play = document.querySelector(".guide-play")
   const speedButton = document.querySelector(".guide-speed")
-  const lang = document.querySelector(".lang-switch")
-  const theme = document.querySelector(".theme-toggle")
-  if (!bar || !hud || !how || !play || !speedButton || !lang || !theme) return
+  if (!hud || !how || !play || !speedButton) return
   bar.append(lang, theme, how, hud, play, speedButton)
 }
 
 function syncLocaleButtons(): void {
   const current = getLocale()
   const copy = ui(current)
-  const group = document.querySelector(".lang-switch")
-  group?.setAttribute("aria-label", copy.langLabel)
-  group?.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
+  lang.setAttribute("aria-label", copy.langLabel)
+  lang.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
     const active = button.dataset.locale === current
     button.setAttribute("aria-pressed", active ? "true" : "false")
     button.classList.toggle("is-active", active)
@@ -177,8 +204,7 @@ function syncLocaleButtons(): void {
 
 window.addEventListener("scroll", trackSection, { passive: true })
 
-onLocaleChange((_locale: Locale) => {
-  boot()
-})
+large.addEventListener("change", start)
+onLocaleChange(start)
 
-boot()
+start()

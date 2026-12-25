@@ -17,6 +17,7 @@ export type UiCopy = {
   themeLight: string
   themeToDark: string
   themeToLight: string
+  bigScreen: { title: string; text: string; hint: string }
 
   introTitle: string
   introLead: string
@@ -75,6 +76,11 @@ export const UI: Record<Locale, UiCopy> = {
     themeLight: "Light mode",
     themeToDark: "Switch to dark mode",
     themeToLight: "Switch to light mode",
+    bigScreen: {
+      title: "This demo needs a bigger screen",
+      text: "Open it on a computer to watch a spider read a web page and choose what to keep.",
+      hint: "Already on a computer? Make the window wider or zoom out.",
+    },
 
     introTitle: "What is a web crawler?",
     introLead:
@@ -160,6 +166,11 @@ export const UI: Record<Locale, UiCopy> = {
     themeLight: "Mode clar",
     themeToDark: "Canvia al mode fosc",
     themeToLight: "Canvia al mode clar",
+    bigScreen: {
+      title: "Aquesta demo necessita una pantalla més gran",
+      text: "Obre-la en un ordinador per veure com una aranya llegeix una pàgina web i tria què desa.",
+      hint: "Ja ets en un ordinador? Eixampla la finestra o redueix el zoom.",
+    },
 
     introTitle: "Què és un crawler web?",
     introLead:
@@ -245,6 +256,11 @@ export const UI: Record<Locale, UiCopy> = {
     themeLight: "Modo claro",
     themeToDark: "Cambiar al modo oscuro",
     themeToLight: "Cambiar al modo claro",
+    bigScreen: {
+      title: "Esta demo necesita una pantalla más grande",
+      text: "Ábrela en un ordenador para ver cómo una araña lee una página web y elige qué guardar.",
+      hint: "¿Ya estás en un ordenador? Ensancha la ventana o reduce el zoom.",
+    },
 
     introTitle: "¿Qué es un crawler web?",
     introLead:

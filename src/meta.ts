@@ -20,8 +20,11 @@ export function syncDocumentMeta(): void {
   setMeta("name", "twitter:description", copy.description)
 }
 
-export function syncThemeColor(theme: Theme): void {
-  setMeta("name", "theme-color", theme === "dark" ? "#101418" : "#ffffff")
+const THEME_COLOR: Record<Theme | "board", string> = { light: "#ffffff", dark: "#101418", board: "#113d2a" }
+
+/** The browser's own bars match the page, or the green board when the message for small screens is up. */
+export function syncThemeColor(theme: Theme | "board"): void {
+  setMeta("name", "theme-color", THEME_COLOR[theme])
 }
 
 function setMeta(attr: "name" | "property", key: string, value: string): void {

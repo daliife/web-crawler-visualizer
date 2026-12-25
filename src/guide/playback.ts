@@ -1,5 +1,3 @@
-import { overlayBottom } from "../viewport"
-
 export type Playback = {
   playing: boolean
   setSpeed: (speed: number) => void
@@ -45,7 +43,7 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
       if (isRead(el)) continue
       const rect = el.getBoundingClientRect()
       if (rect.width < 2 || rect.height < 2) continue
-      const visibleH = Math.min(rect.bottom, overlayBottom()) - Math.max(rect.top, 0)
+      const visibleH = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0)
       const visibleW = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
       if (visibleH >= rect.height * 0.55 && visibleW >= rect.width * 0.55) return true
     }
@@ -59,8 +57,8 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
       if (isRead(el)) continue
       const rect = el.getBoundingClientRect()
       if (rect.width < 2 || rect.height < 2) continue
-      // A piece half hidden by the panel's edge still counts as below, or the visit would end without it.
-      if (rect.bottom <= overlayBottom()) continue
+      // A piece half cut by the edge of the screen still counts as below, or the visit would end without it.
+      if (rect.bottom <= window.innerHeight) continue
       if (!best || rect.top < best.top) best = rect
     }
     return best
@@ -109,7 +107,7 @@ export function mountPlayback(options: PlaybackOptions = {}): Playback {
       options.onDone?.()
       return
     }
-    const band = Math.max(160, overlayBottom())
+    const band = Math.max(160, window.innerHeight)
     const desired = band * 0.36
     const raw = next.top - desired
     const delta = Math.max(48, Math.min(band * 0.34, raw))

@@ -6,7 +6,6 @@ import {
   FIRST_DWELL_MS,
   FIRST_HOLD_MS,
   STOP_KEY,
-  VISION_HALF_ANGLE,
   inVisionCone,
 } from "./config"
 import { FACE_DOWN } from "./limb"
@@ -14,7 +13,6 @@ import { measure } from "./measure"
 import { createScene, drawAim, drawLegs, hideAim, markScanned, setReading } from "./scene"
 import { applySpiderTheme } from "./theme-colors"
 import { onThemeChange } from "../theme"
-import { overlayBottom } from "../viewport"
 import { resetGait, syncLegs } from "./track"
 
 export type CrawlerOptions = {
@@ -29,6 +27,7 @@ export type CrawlerOptions = {
 export type CrawlerHandle = {
   setPaused: (paused: boolean) => void
   setSpeed: (speed: number) => void
+  destroy: () => void
 }
 
 export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
@@ -216,6 +215,9 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
     setSpeed(next: number) {
       speed = next
     },
+    destroy() {
+      root[STOP_KEY]?.()
+    },
   }
 }
 
@@ -240,34 +242,24 @@ const LINE_CHANGE = 22
 const SIDE_PERCH = 92
 
 /**
- * On desktop, wait beside the article and already facing its first piece, so the title stays readable.
- * On smaller screens there is no room beside it, so park above that piece.
+ * Wait beside the article and already facing its first piece, so the title stays readable.
  */
 function startPerch(): { x: number; y: number; heading: number } {
   const first = firstVisibleScan()
   const maxX = startMaxX()
-  const maxY = Math.max(MIN_Y, overlayBottom() - 56)
-  if (!first) return { x: Math.min(maxX, window.innerWidth / 2), y: Math.min(maxY, window.innerHeight / 2), heading: FACE_DOWN }
-
+  const maxY = Math.max(MIN_Y, window.innerHeight - 56)
   const page = document.querySelector(".page")?.getBoundingClientRect()
-  let x: number
-  let y: number
-  if (page && window.innerWidth >= 1101) {
-    x = Math.max(48, page.left - SIDE_PERCH)
-    y = Math.min(maxY, first.y + 48)
-  } else {
-    y = Math.max(MIN_Y, Math.min(maxY, first.y - READ_ABOVE))
-    const reach = Math.max(GAP_MIN, first.y - y) * Math.tan(VISION_HALF_ANGLE - 0.12)
-    x = Math.max(48, Math.min(maxX, Math.max(first.x - reach, Math.min(first.x + reach, laneX(first.x)))))
-  }
+  if (!first || !page) return { x: Math.min(maxX, window.innerWidth / 2), y: Math.min(maxY, window.innerHeight / 2), heading: FACE_DOWN }
+
+  const x = Math.max(48, page.left - SIDE_PERCH)
+  const y = Math.min(maxY, first.y + 48)
   const heading = inVisionCone(x, y, FACE_DOWN, first.x, first.y) ? FACE_DOWN : Math.atan2(first.y - y, first.x - x)
   return { x, y, heading }
 }
 
-/** Keep the desktop perch on the article, left of the floating panel. */
+/** Keep the perch on the article, left of the floating panel. */
 function startMaxX(): number {
   const fallback = window.innerWidth - 48
-  if (window.innerWidth < 1101) return fallback
   const panel = document.querySelector(".demo-chrome")
   if (!panel) return fallback
   return Math.max(48, Math.min(fallback, panel.getBoundingClientRect().left - 56))
@@ -281,7 +273,7 @@ function firstVisibleScan(): { x: number; y: number } | null {
     for (const rect of el.getClientRects()) {
       if (rect.width < 2 || rect.height < 2) continue
       const visibleW = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
-      const visibleH = Math.min(rect.bottom, overlayBottom()) - Math.max(rect.top, 0)
+      const visibleH = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0)
       if (visibleW < rect.width * 0.55 || visibleH < rect.height * 0.55) continue
       return {
         x: rect.left + rect.width / 2,
@@ -304,8 +296,8 @@ function bodyDestination(
   scrollDir: number,
 ): { x: number; y: number } {
   const gap = scrollDir < 0 ? perchY - target.anchorY : target.anchorY - perchY
-  const maxY = Math.max(MIN_Y, overlayBottom() - 56)
-  const onScreen = target.anchorY > 12 && target.anchorY < overlayBottom() - 12
+  const maxY = Math.max(MIN_Y, window.innerHeight - 56)
+  const onScreen = target.anchorY > 12 && target.anchorY < window.innerHeight - 12
   // At the top of the page the first pieces sit beside the body, not under it.
   const beside = window.scrollY < 40 && gap > -72 && Math.abs(target.anchorX - perchX) > 90
   const inBand = onScreen && (gap >= GAP_MIN || beside) && gap <= GAP_MAX
@@ -330,13 +322,13 @@ function laneX(pieceX: number): number {
   const box = page instanceof HTMLElement ? page.getBoundingClientRect() : null
   if (!box) return Math.max(48, Math.min(startMaxX(), pieceX - 120))
   const minX = Math.max(48, box.left - SIDE_PERCH)
-  const maxX = Math.min(startMaxX(), box.left + (window.innerWidth >= 1101 ? 10 : 86))
+  const maxX = Math.min(startMaxX(), box.left + 10)
   return Math.max(minX, Math.min(maxX, pieceX - 150))
 }
 
 /** With nothing to read the body stays where it is, inside the viewport. */
 function holdPosition(x: number, y: number): { x: number; y: number } {
-  const maxY = Math.max(MIN_Y, overlayBottom() - 56)
+  const maxY = Math.max(MIN_Y, window.innerHeight - 56)
   return {
     x: Math.max(48, Math.min(window.innerWidth - 48, x)),
     y: Math.max(MIN_Y, Math.min(maxY, y)),
