@@ -7,10 +7,10 @@ import type { Point } from "./limb"
  */
 const LEG_FAN = [0.9, 0.3, -0.3, -0.9] as const
 /** Rest distance from the shoulder. Long enough that the knee stays open, short enough to stretch. */
-export const STANCE = legReach() * 0.78
+const STANCE = legReach() * 0.78
 
 /** Body-local angle of a leg at rest. */
-export function slotPreferredAngle(index: number): number {
+function slotPreferredAngle(index: number): number {
   const fan = LEG_FAN[index % 4] ?? 0
   return isLeftLegSlot(index) ? Math.PI + fan : -fan
 }

@@ -12,7 +12,6 @@ export type VisitResult = {
 
 export type Finale = {
   open: (result: VisitResult) => void
-  close: () => void
   destroy: () => void
 }
 
@@ -66,11 +65,11 @@ export function createFinale(copy: UiCopy, onReplay: () => void): Finale {
       resultEl.innerHTML = `
         <p class="finale-search__count">${copy.searchFound}</p>
         <p class="finale-search__title">${escapeHtml(title)}</p>
-        <p class="finale-search__snippet">${snippet(hit, term)}</p>`
+        <p>${snippet(hit, term)}</p>`
       return
     }
     const out = read.some((fragment) => fragment.kind === "skip" && match(fragment))
-    resultEl.innerHTML = `<p class="finale-search__none">${out ? copy.searchOut : copy.searchUnread}</p>`
+    resultEl.innerHTML = `<p>${out ? copy.searchOut : copy.searchUnread}</p>`
   }
 
   card.addEventListener("click", (event) => {
@@ -96,7 +95,6 @@ export function createFinale(copy: UiCopy, onReplay: () => void): Finale {
       search(copy.searchTerms[0] ?? "")
       dialog.open()
     },
-    close: dialog.close,
     destroy: dialog.destroy,
   }
 }

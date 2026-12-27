@@ -15,7 +15,6 @@ html[data-theme="light"] {
   --scan-text: #101114;
   /* The spider and its marks. */
   --spider-leg: 10, 112, 36;
-  --spider-mark: 28, 140, 58;
   --spider-joint-fill: 16, 138, 46;
   --spider-body-fill: 6, 16, 8;
   --spider-body-stroke: 10, 112, 36;
@@ -59,7 +58,6 @@ html[data-theme="dark"] {
   --notice: #1c3350;
   --notice-key: #9dc0ff;
   --spider-leg: 72, 255, 108;
-  --spider-mark: 90, 255, 120;
   --spider-joint-fill: 156, 255, 176;
   --spider-body-fill: 4, 16, 8;
   --spider-body-stroke: 198, 255, 210;
@@ -93,11 +91,6 @@ body {
 
 body {
   font: 16px/1.625 var(--sans);
-}
-
-#app {
-  position: relative;
-  z-index: 2;
 }
 
 p,
@@ -582,7 +575,6 @@ h2 {
 
 /* Spider ------------------------------------------------------------------ */
 
-.crawler-boxes,
 .crawler-legs {
   position: fixed;
   inset: 0;
@@ -590,13 +582,6 @@ h2 {
   height: 100%;
   pointer-events: none;
   overflow: visible;
-}
-
-.crawler-boxes {
-  z-index: 1;
-}
-
-.crawler-legs {
   z-index: 3;
   shape-rendering: geometricPrecision;
 }
@@ -606,9 +591,15 @@ h2 {
 }
 
 .crawler-limb-strokes path {
+  fill: none;
+  stroke: rgb(var(--spider-leg));
   stroke-width: 2.85;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.crawler-limb-joints {
+  fill: rgb(var(--spider-joint-fill));
 }
 
 .crawler-body {
@@ -619,10 +610,33 @@ h2 {
   filter: drop-shadow(0 0 3px rgb(var(--laser-core)));
 }
 
+.crawler-gaze line {
+  stroke: rgb(var(--laser-core));
+  stroke-width: 1.55;
+  stroke-linecap: round;
+}
+
+.crawler-gaze .gaze-halo {
+  stroke: rgb(var(--laser-halo));
+  stroke-width: 3.4;
+  stroke-opacity: 0.55;
+}
+
+.crawler-gaze circle {
+  fill: rgb(var(--laser-line));
+  stroke: rgb(var(--laser-core));
+  stroke-width: 1.1;
+}
+
+.spider-shell {
+  fill: rgb(var(--spider-body-fill));
+  stroke: rgb(var(--spider-body-stroke));
+  stroke-width: 2.6;
+}
+
 .spider-scan {
   fill: rgb(var(--spider-eye));
   opacity: 0;
-  pointer-events: none;
 }
 
 .spider-eye {
@@ -658,16 +672,6 @@ h2 {
     transform: translateY(30px);
     opacity: 0.35;
   }
-}
-
-.crawler-box {
-  position: absolute;
-  left: 0;
-  top: 0;
-  border-radius: 2px;
-  opacity: 1;
-  overflow: hidden;
-  contain: layout paint;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-import { SCROLL_STEP, inVisionCone, visionRange } from "./config"
+import { SCROLL_STEP, inVisionCone } from "./config"
 import { pickAim } from "./select"
 import type { AimState, Target } from "./types"
 
@@ -19,7 +19,6 @@ export function createAimState(x: number, y: number): AimState {
 export function advanceAim(
   state: AimState,
   pool: Target[],
-  cx: number,
   cy: number,
 ): boolean {
   const scrollDelta = window.scrollY - state.lastScroll
@@ -32,8 +31,6 @@ export function advanceAim(
   const byKey = new Map(pool.map((target) => [target.key, target]))
   const current = state.key ? byKey.get(state.key) : undefined
   const lost = Boolean(state.key) && !current
-  const outOfReach =
-    Boolean(current) && Math.hypot(current!.anchorX - cx, current!.anchorY - cy) > visionRange()
   const read = Boolean(state.key && state.gazed.has(state.key))
   const scrolledOn = Math.abs(state.pending) >= SCROLL_STEP
   const behind =
@@ -41,9 +38,9 @@ export function advanceAim(
     state.scrollDir * (current!.anchorY - cy) < -48 &&
     scrolledOn
 
-  const resting = read && state.hold > 0 && !lost && !outOfReach
-  if (!resting && (lost || outOfReach || behind || read || !state.key)) {
-    const next = pickAim(pool, state.gazed, state.scrollDir, state.key, cx, cy)
+  const resting = read && state.hold > 0 && !lost
+  if (!resting && (lost || behind || read || !state.key)) {
+    const next = pickAim(pool, state.gazed, state.scrollDir, state.key)
     if (next && next.key !== state.key) {
       state.key = next.key
       state.x = next.anchorX
@@ -51,7 +48,7 @@ export function advanceAim(
       state.dwell = 0
       state.hold = 0
       state.pending = 0
-    } else if (lost || outOfReach) {
+    } else if (lost) {
       state.key = null
       state.dwell = 0
       state.hold = 0

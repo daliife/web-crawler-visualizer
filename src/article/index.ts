@@ -94,7 +94,7 @@ function renderArticle(copy: ArticleCopy): string {
               </tr>
             </tbody>
           </table>
-          <p class="lede">${esc(opening)} <b>${esc(name)}</b>${esc(joining)} <b>${esc(otherName)}</b>${esc(rest)}</p>
+          <p>${esc(opening)} <b>${esc(name)}</b>${esc(joining)} <b>${esc(otherName)}</b>${esc(rest)}</p>
           <div class="page-ad"><small>${esc(wiki.adLabel)}</small>${skip("ad", esc(wiki.adText))}</div>
           ${pages
             .map(

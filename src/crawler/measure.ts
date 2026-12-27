@@ -1,28 +1,16 @@
-import { visionRange } from "./config"
 import type { Box, Target } from "./types"
 
+/** Every piece on screen. One that wraps over two lines counts where it is closest to the body. */
 export function measure(cx: number, cy: number): Target[] {
   const targets: Target[] = []
   const nodes = document.querySelectorAll<HTMLElement>("[data-scan-key]")
-  const range = visionRange()
 
   nodes.forEach((el) => {
     const key = el.dataset.scanKey
     if (!key) return
     const box = closestBox(el, cx, cy)
     if (!box) return
-    const anchorX = box.x + box.w / 2
-    const anchorY = box.y + box.h / 2
-    const dx = anchorX - cx
-    const dy = anchorY - cy
-    if (Math.hypot(dx, dy) > range) return
-    targets.push({
-      key,
-      anchorX,
-      anchorY,
-      box,
-      angle: Math.atan2(dy, dx),
-    })
+    targets.push({ key, anchorX: box.x + box.w / 2, anchorY: box.y + box.h / 2, box })
   })
 
   return targets

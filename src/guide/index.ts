@@ -67,7 +67,7 @@ export function mountGuide(handlers: GuideHandlers): Guide {
       <div class="hud-now" data-now data-verdict="queued">
         <p class="hud-now__top"><strong data-now-verdict></strong><span data-progress></span></p>
         <p class="hud-now__text"><mark data-now-text></mark></p>
-        <p class="hud-now__reason" data-now-reason></p>
+        <p data-now-reason></p>
       </div>
     </section>
     <section class="hud-results" aria-label="${copy.resultsLabel}">
@@ -77,7 +77,7 @@ export function mountGuide(handlers: GuideHandlers): Guide {
           ${INDEX_KINDS.map((kind) => `<li data-row="${kind}"><span>${copy.indexRows[kind]}</span><i class="ticks" data-kind="${kind}"></i><strong data-count="${kind}">0</strong></li>`).join("")}
         </ul>
       </div>
-      <div class="hud-bin hud-bin--out">
+      <div class="hud-bin">
         <h2><span>${copy.out}</span><strong data-count="skip">0</strong></h2>
       </div>
       <div class="hud-bin hud-bin--queue">

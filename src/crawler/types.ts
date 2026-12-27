@@ -5,23 +5,16 @@ export type Target = {
   anchorX: number
   anchorY: number
   box: Box
-  angle: number
 }
 
 export type Slot = {
-  key: string | null
-  bend: number
   tipX: number
   tipY: number
   anchorX: number
   anchorY: number
-  easing: boolean
-  box: Box | null
   path: SVGPathElement
-  rect: HTMLDivElement
-  shoulder: SVGCircleElement
-  mid: SVGCircleElement
   knee: SVGCircleElement
+  ankle: SVGCircleElement
   foot: SVGCircleElement
   /** 1 = foot planted. Below 1, the foot is mid-step from `fromX/fromY`. */
   stepT: number

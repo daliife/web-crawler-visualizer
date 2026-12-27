@@ -5,14 +5,11 @@ import {
   BODY_EASE_TAU_MS,
   FIRST_DWELL_MS,
   FIRST_HOLD_MS,
-  STOP_KEY,
   inVisionCone,
 } from "./config"
 import { FACE_DOWN } from "./limb"
 import { measure } from "./measure"
-import { createScene, drawAim, drawLegs, hideAim, markScanned, setReading } from "./scene"
-import { applySpiderTheme } from "./theme-colors"
-import { onThemeChange } from "../theme"
+import { createScene, drawAim, drawLegs, hideAim, markRead, setReading } from "./scene"
 import { resetGait, syncLegs } from "./track"
 
 export type CrawlerOptions = {
@@ -31,10 +28,6 @@ export type CrawlerHandle = {
 }
 
 export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
-  const root = window as Window & { [STOP_KEY]?: () => void }
-  root[STOP_KEY]?.()
-  document.querySelectorAll(".crawler-boxes, .crawler-legs").forEach((node) => node.remove())
-
   document.querySelectorAll("[data-scan]").forEach((el, index) => {
     el.setAttribute("data-scan-key", String(index))
   })
@@ -61,7 +54,6 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
     reduce = motion.matches
   }
   motion.addEventListener("change", onMotion)
-  const offTheme = onThemeChange(() => applySpiderTheme(scene))
 
   let queued = false
   let alive = true
@@ -77,13 +69,14 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
     const elapsed = Math.min(50, now - last)
     const dt = elapsed * speed
     last = now
+    let still = false
 
     try {
       scene.svg.setAttribute("viewBox", `0 0 ${window.innerWidth} ${window.innerHeight}`)
 
       const pool = measure(bodyX, bodyY)
       if (paused) aim.lastScroll = window.scrollY
-      const aiming = paused ? false : advanceAim(aim, pool, bodyX, bodyY)
+      const aiming = paused ? false : advanceAim(aim, pool, bodyY)
       let lookingKey = aiming ? activeKey(aim) : null
       let lookingTarget = lookingKey ? pool.find((target) => target.key === lookingKey) : undefined
       if (lookingKey !== lastAimKey) {
@@ -116,6 +109,7 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
       }
       lastPageX = pageX
       lastPageY = pageY
+      const lastHeading = heading
       heading = turnToward(
         heading,
         lookingTarget?.anchorX ?? null,
@@ -153,6 +147,7 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
       for (const key of aim.gazed) {
         if (reported.has(key)) continue
         reported.add(key)
+        markRead(key)
         options.onKeep?.(key)
       }
 
@@ -167,12 +162,13 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
       if (showAim) drawAim(scene, bodyX, bodyY, heading, aim.x, aim.y, resting ? null : aim.key)
       else hideAim(scene)
       drawLegs(scene.slots, bodyX, bodyY, heading)
-      markScanned(aim.gazed)
+      still = Math.hypot(vx, vy) < 0.001 && heading === lastHeading && !scene.slots.some((slot) => slot.swinging)
     } catch (error) {
       console.error(error)
     }
 
-    if (alive && !document.hidden) requestFrame()
+    // Paused and standing still: nothing to draw until a scroll, a resize, or play.
+    if (!document.hidden && !(paused && still)) requestFrame()
   }
 
   function requestFrame(): void {
@@ -190,20 +186,6 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
   document.addEventListener("scroll", onScroll, { passive: true, capture: true })
   window.addEventListener("resize", onScroll)
 
-  root[STOP_KEY] = () => {
-    alive = false
-    offTheme()
-    motion.removeEventListener("change", onMotion)
-    document.removeEventListener("visibilitychange", onVisible)
-    document.removeEventListener("scroll", onScroll, true)
-    window.removeEventListener("resize", onScroll)
-    scene.boxes.remove()
-    scene.svg.remove()
-    document.querySelectorAll("[data-scan]").forEach((node) => {
-      node.classList.remove("is-held", "is-skipped", "is-gazing", "is-inspected")
-    })
-  }
-
   requestFrame()
 
   return {
@@ -216,7 +198,12 @@ export function startCrawler(options: CrawlerOptions = {}): CrawlerHandle {
       speed = next
     },
     destroy() {
-      root[STOP_KEY]?.()
+      alive = false
+      motion.removeEventListener("change", onMotion)
+      document.removeEventListener("visibilitychange", onVisible)
+      document.removeEventListener("scroll", onScroll, true)
+      window.removeEventListener("resize", onScroll)
+      scene.svg.remove()
     },
   }
 }

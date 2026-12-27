@@ -13,8 +13,6 @@ export type UiCopy = {
   playHint: string
   speed: (value: number) => string
   langLabel: string
-  themeDark: string
-  themeLight: string
   themeToDark: string
   themeToLight: string
   bigScreen: { title: string; text: string; hint: string }
@@ -72,8 +70,6 @@ export const UI: Record<Locale, UiCopy> = {
     playHint: "Play moves down the page for you. You can also scroll, and the spider reads what you show it.",
     speed: (value) => `Speed: ${value}×`,
     langLabel: "Language",
-    themeDark: "Dark mode",
-    themeLight: "Light mode",
     themeToDark: "Switch to dark mode",
     themeToLight: "Switch to light mode",
     bigScreen: {
@@ -162,8 +158,6 @@ export const UI: Record<Locale, UiCopy> = {
     playHint: "Play baixa per la pàgina per tu. També pots desplaçar-te, i l'aranya llegeix el que li mostres.",
     speed: (value) => `Velocitat: ${value}×`,
     langLabel: "Llengua",
-    themeDark: "Mode fosc",
-    themeLight: "Mode clar",
     themeToDark: "Canvia al mode fosc",
     themeToLight: "Canvia al mode clar",
     bigScreen: {
@@ -252,8 +246,6 @@ export const UI: Record<Locale, UiCopy> = {
     playHint: "Play baja por la página por ti. También puedes desplazarte, y la araña lee lo que le muestras.",
     speed: (value) => `Velocidad: ${value}×`,
     langLabel: "Idioma",
-    themeDark: "Modo oscuro",
-    themeLight: "Modo claro",
     themeToDark: "Cambiar al modo oscuro",
     themeToLight: "Cambiar al modo claro",
     bigScreen: {

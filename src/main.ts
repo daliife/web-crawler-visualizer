@@ -8,7 +8,7 @@ import { mountPlayback, type Playback } from "./guide/playback"
 import { getLocale, initLocale, localeList, onLocaleChange, setLocale } from "./i18n/locale"
 import { ui, type Stage } from "./i18n/ui"
 import { syncDocumentMeta, syncThemeColor } from "./meta"
-import { getTheme, initTheme, mountThemeToggle, refreshThemeToggle } from "./theme"
+import { getTheme, initTheme, mountThemeToggle, syncThemeToggle } from "./theme"
 import { LARGE_SCREEN } from "./viewport"
 
 if ("scrollRestoration" in history) history.scrollRestoration = "manual"
@@ -130,7 +130,7 @@ function boot(): void {
   guide.setSpeed(speed)
   setStage("open")
   if (!guide.introOpen) openPage()
-  refreshThemeToggle()
+  syncThemeToggle()
 }
 
 function setStage(next: Stage): void {
@@ -196,9 +196,7 @@ function syncLocaleButtons(): void {
   const copy = ui(current)
   lang.setAttribute("aria-label", copy.langLabel)
   lang.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
-    const active = button.dataset.locale === current
-    button.setAttribute("aria-pressed", active ? "true" : "false")
-    button.classList.toggle("is-active", active)
+    button.setAttribute("aria-pressed", button.dataset.locale === current ? "true" : "false")
   })
 }
 

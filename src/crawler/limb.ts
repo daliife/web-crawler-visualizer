@@ -1,4 +1,4 @@
-import { BODY_HALF_H, BODY_HALF_W, EYE_LOCAL_Y, LEG_L1, LEG_L2, LEG_L3 } from "./config"
+import { BODY_HALF_W, EYE_LOCAL_Y, LEG_L1, LEG_L2, LEG_L3 } from "./config"
 
 export type Point = { x: number; y: number }
 
@@ -18,7 +18,7 @@ export function isLeftLegSlot(slotIndex: number): boolean {
 export const FACE_DOWN = Math.PI / 2
 
 /** Body-local point to screen, with the face turned toward `heading`. */
-export function toWorld(cx: number, cy: number, heading: number, lx: number, ly: number): Point {
+function toWorld(cx: number, cy: number, heading: number, lx: number, ly: number): Point {
   const r = heading - FACE_DOWN
   const c = Math.cos(r)
   const s = Math.sin(r)
@@ -35,11 +35,6 @@ export function eyePoint(cx: number, cy: number, heading = FACE_DOWN): Point {
   return toWorld(cx, cy, heading, 0, EYE_LOCAL_Y)
 }
 
-/** Gaze line exits the body toward a target. */
-export function bodyAttach(cx: number, cy: number, tx: number, ty: number): Point {
-  return rectEdge(cx, cy, tx, ty, BODY_HALF_W, BODY_HALF_H)
-}
-
 /** Top-view bone lengths. The tibia and metatarsus share one span, split at the ankle. */
 const FEMUR = LEG_L1
 const SHIN = LEG_L2 + LEG_L3
@@ -50,15 +45,6 @@ const ANKLE_CURL = 0.12
 /** Furthest a foot can sit from its shoulder, measured on the page. */
 export function legReach(): number {
   return FEMUR + SHIN - 2
-}
-
-export function clampFootGoal(sx: number, sy: number, gx: number, gy: number): Point {
-  const dx = gx - sx
-  const dy = gy - sy
-  const dist = Math.hypot(dx, dy) || 1
-  const max = legReach() - 0.5
-  if (dist <= max) return { x: gx, y: gy }
-  return { x: sx + (dx / dist) * max, y: sy + (dy / dist) * max }
 }
 
 /**
@@ -130,22 +116,4 @@ export function solveLeg(
     y: knee.y + ky * shin * ANKLE_AT + kx * curl,
   }
   return { start: { x: sx, y: sy }, knee, ankle, foot }
-}
-
-function rectEdge(
-  cx: number,
-  cy: number,
-  x: number,
-  y: number,
-  halfW: number,
-  halfH: number,
-): Point {
-  const dx = x - cx
-  const dy = y - cy
-  if (Math.abs(dx) * halfH > Math.abs(dy) * halfW) {
-    const scale = halfW / (Math.abs(dx) || 1)
-    return { x: cx + dx * scale, y: cy + dy * scale }
-  }
-  const scale = halfH / (Math.abs(dy) || 1)
-  return { x: cx + dx * scale, y: cy + dy * scale }
 }
